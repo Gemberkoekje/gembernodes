@@ -3574,3 +3574,36 @@ To understand this, read [dashboards/kubernetes-status-dashboard.json](infrastru
   the same in `Kris/site/`.
 - **Checked:** `flux build kustomization apps` on a copy without Flux's default-excluded files, and
   `scripts/validate.py`.
+
+## 2026-11-28 — Chaptarr: memory limit 1Gi → 2Gi
+
+To understand this, read the `resources` block of the `chaptarr` container in
+[apps/zeef/chaptarr.yaml](apps/zeef/chaptarr.yaml).
+
+- **What went wrong:** the container was OOM-killed at its 1Gi limit at 14:56:13Z (exit 137,
+  `OOMKilled` in the container's `lastState`), after three days up, in the middle of an RSS sync (the
+  last log line is "Processing 1052 releases"). It started again by itself.
+- **Why:** since the bump to 0.9.1000 (43f7983, running since 2026-11-25 10:30Z) an RSS sync costs far
+  more memory. Prometheus (`container_memory_working_set_bytes`, 15:08–16:13Z after the restart):
+  between syncs the container sits at 220–300 MiB; every 15 minutes, while the sync processes about
+  1,050 releases, it jumps to 890–975 MiB. On 0.9.965 the hourly peak was 300–400 MiB (one 950 MiB
+  peak around midnight UTC on 11-24/25, then 450–540 MiB). The killed container's hourly peaks rose
+  from about 820 MiB on its first day to 990 MiB on its last.
+- **The change:** the limit goes to 2Gi, so a sync has room. The request stays 384Mi, as it idles
+  around 250 MiB. .NET's default heap limit in a container is 75% of the limit, so about 1.5 GiB now.
+  gembernode-03, where the pod runs, was at 71% memory (5.6 of 7.7 GiB); a peak lasts minutes.
+- **Not changed:** the peaks themselves. Fewer releases per sync (fewer or narrower indexers in
+  Chaptarr) would make them smaller.
+- **Found while looking, not fixed here: qBittorrent lost its settings on 2026-11-22.** Its pod
+  started at 02:01Z that night (and was killed twice more by 02:08Z, exit 137), and
+  `/config/qBittorrent/qBittorrent.conf` was rewritten at 02:01Z as a fresh 117-byte file: random
+  ports and nothing else. The torrents (`BT_backup`, 520 files) and `categories.json` survived.
+  - No WebUI settings means no API key: since then Sonarr, Radarr and Chaptarr get a plain 403
+    `Forbidden` on every call to qBittorrent (see 2026-11-11 evening), so none of them sees its
+    queue. Chaptarr's log: "Failed polls for 272170s".
+  - The default save path fell back to the image's `/config/Downloads`, and qBittorrent moved the
+    torrents of each category there, from the multimedia share onto the `qbittorrent-config` volume
+    (both NFS on the NAS, so a copy, not a rename; the hardlinks to the library are gone). Moved so
+    far: `sonarr` 617 GB, `radarr` 73 GB, `chaptarr` 2.8 GB, `chaptarr mam` 1.2 GB.
+- **To check after the merge:** the pod restarts once (Recreate), the limit reads 2Gi, and over the
+  next days the restart count stays at 0.
