@@ -3654,8 +3654,10 @@ then the two rules after "Node disk filling up" in the same file, with their com
   5-minute steps from 11-06 (the start of its data) to 11-28 13:00, Prometheus at 1-minute steps
   from 10-29 (30 days).
   - **Download client:** fires on 11-22 at 02:45 (Cleanuparr), 03:05 (Sonarr, Chaptarr) and 03:10
-    (Radarr), and stays on to the end: the outage wasn't over when this was written. The first mail
-    would have gone at about 02:46, 44 minutes after the reboot.
+    (Radarr), and stays on until the outage ended: qBittorrent was back at 16:41Z on 11-28, and the
+    last failed polls were at 16:08 (Radarr) to 16:37Z (Cleanuparr). From those its condition holds
+    until about 19:10Z, so it would resolve by about 19:40Z. The first mail would have gone at about
+    02:46 on 11-22, 44 minutes after the reboot.
   - Before 11-22 the qBittorrent hiccups lasted 21 minutes at most (Chaptarr, 11-11 evening, while
     the API keys were being changed); the restarts on 11-14, 11-15 and 11-18 lasted 0 to 11 minutes.
     None fired.
@@ -3666,6 +3668,8 @@ then the two rules after "Node disk filling up" in the same file, with their com
   - **NAS share filling up:** never fired. `gembernodes-pvcs` peaked at 72% on 11-22; Multimedia at
     63% on 11-06, while the share was 532 GB, before it was resized to 3.4 TB.
   - **NAS share growing fast:** fires at 03:09 on 11-22, resolves at 19:25, never before.
+  - **The move back** of the 692 GB to the Multimedia share, from 11-28 16:41Z, fires neither NAS
+    rule: `gembernodes-pvcs` shrinks, and Multimedia ends at about 56%.
 - **Gotchas:**
   - **`min by`, not `max by`, around `min_over_time`.** A restarted container logs to a new stream,
     and the max of the streams' first lines reset A (seen in the backtest at Sonarr's restart on
@@ -3674,6 +3678,8 @@ then the two rules after "Node disk filling up" in the same file, with their com
   - `local-path` volumes report their node's root disk in `kubelet_volume_stats_*` (61 GB), which
     `node-disk-filling` covers.
   - Chaptarr 0.9.1000 adds "Failed polls for <n>s" to its line; Sonarr and Radarr don't.
+  - Cleanuparr also logs a summary line, `Download client health check completed. 0 healthy, 1
+    unhealthy`. The rule matches the line per client instead, which names the client and the reason.
   - Chaptarr has two download clients on the same qBittorrent (`qBittorrent`, `qbittorrent MAM`);
     they make one alert, per container.
 - **Found while looking, not fixed here:** Sonarr's Torznab warnings carry Prowlarr's API key in the
@@ -3686,7 +3692,7 @@ then the two rules after "Node disk filling up" in the same file, with their com
   accepted the ConfigMap. Not run in a local Grafana.
 - **After the merge:** Grafana reads alert provisioning only at startup, so run
   `kubectl -n monitoring rollout restart deployment grafana`. Its log should show no provisioning
-  errors, and the Alerts folder should list 20 rules. If qBittorrent is still broken by then, "Zeef
-  app can't reach its download client" fires within about 10 minutes for the four apps, which tests
-  the whole path to the mail and the phone.
+  errors, and the Alerts folder should list 20 rules. If Grafana restarts before about 19:10Z on
+  11-28, "Zeef app can't reach its download client" still sees the outage that ended at 16:41Z: it
+  mails once and resolves by about 19:40Z. After that it stays Normal.
 - **Also fixed in MAP.md:** the PostgreSQL dump runs at 01:00 UTC since 2026-11-22, not 02:00.
