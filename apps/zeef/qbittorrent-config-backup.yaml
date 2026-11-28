@@ -1,0 +1,142 @@
+# A nightly copy of qBittorrent's settings, which live only in files on its NFS config volume:
+# qBittorrent.conf (WebUI login, the API key the other apps use, save paths, seeding limits, disk
+# I/O type) and categories.json. On 2026-11-22 the config was replaced by a fresh default one, and
+# for six days nobody noticed (NOTES.md, 2026-11-28). The copies land on the sqlite-backups volume
+# on the NAS, in qbittorrent/<UTC time>/; restoring: apps/zeef/README.md.
+#
+# The job also guards the config: it refuses to copy one that has lost its WebUI password or API
+# key, or whose default save path isn't on /data (a reset falls back to /config/Downloads). It
+# fails instead, so the good copies stay and the "Backup is stale" alert
+# (infrastructure/monitoring/grafana-alerting-provisioning.yaml) reports it within 26 hours.
+#
+# The config volume is mounted read-only next to the running qBittorrent (NFS allows that).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qbittorrent-config-backup
+  namespace: zeef
+data:
+  backup.py: |
+    """Check qBittorrent's config, then copy it to /backups/qbittorrent/<UTC time>/; keep KEEP."""
+    import json
+    import os
+    import re
+    import shutil
+    import sys
+    import time
+
+    keep = int(os.environ.get("KEEP", "30"))
+    src = "/config/qBittorrent"
+    root = "/backups/qbittorrent"
+    files = ["qBittorrent.conf", "categories.json"]
+
+    conf = open(os.path.join(src, "qBittorrent.conf"), encoding="utf-8").read()
+    # 5.2.4 keeps the WebUI keys under [Preferences] as WebUI\..., 5.3 under [WebUI]: either will do.
+    checks = {
+        "WebUI password": r"(?m)^(WebUI\\)?Password_PBKDF2=.+",
+        "API key": r"(?m)^(WebUI\\)?APIKey=.+",
+        "default save path on /data": r"(?m)^Session\\DefaultSavePath=/data/",
+    }
+    missing = [name for name, pattern in checks.items() if not re.search(pattern, conf)]
+    if missing:
+        sys.exit(f"qBittorrent.conf ({len(conf)} bytes) is missing: {', '.join(missing)}. "
+                 "Reset? Nothing copied. Restoring: apps/zeef/README.md")
+    json.load(open(os.path.join(src, "categories.json"), encoding="utf-8"))  # must parse
+
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    part = os.path.join(root, stamp + ".part")
+    os.makedirs(part)
+    for name in files:
+        shutil.copy2(os.path.join(src, name), os.path.join(part, name))
+        os.chmod(os.path.join(part, name), 0o640)  # the conf holds the password hash and API key
+    os.replace(part, os.path.join(root, stamp))
+    print(f"copied {', '.join(files)} to {root}/{stamp}")
+
+    copies = sorted(d for d in os.listdir(root) if re.fullmatch(r"\d{8}-\d{6}", d))
+    for old in copies[:-keep]:
+        shutil.rmtree(os.path.join(root, old))
+        print(f"removed {old}")
+    for stale in (d for d in os.listdir(root) if d.endswith(".part")):
+        shutil.rmtree(os.path.join(root, stale))  # left by an earlier run that failed midway
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: qbittorrent-config-backup
+  namespace: zeef
+spec:
+  # After the SQLite backups (03:30).
+  schedule: "40 3 * * *"
+  timeZone: Europe/Amsterdam
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 100
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # The PVC's root belongs to root; this hands the folder to the job's user.
+            - name: own-dir
+              image: busybox:1.38
+              command: ["sh", "-c", "mkdir -p /backups/qbittorrent && chown 1000:100 /backups/qbittorrent"]
+              securityContext:
+                runAsUser: 0
+                runAsNonRoot: false
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                  add: ["CHOWN"]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+          containers:
+            - name: backup
+              image: python:3.15.2-alpine3.24
+              command: ["python", "/scripts/backup.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: backups
+                  mountPath: /backups
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+          volumes:
+            - name: config
+              persistentVolumeClaim:
+                claimName: qbittorrent-config
+                readOnly: true
+            - name: backups
+              persistentVolumeClaim:
+                claimName: sqlite-backups
+            - name: scripts
+              configMap:
+                name: qbittorrent-config-backup

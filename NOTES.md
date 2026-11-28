@@ -3607,3 +3607,87 @@ To understand this, read the `resources` block of the `chaptarr` container in
     far: `sonarr` 617 GB, `radarr` 73 GB, `chaptarr` 2.8 GB, `chaptarr mam` 1.2 GB.
 - **To check after the merge:** the pod restarts once (Recreate), the limit reads 2Gi, and over the
   next days the restart count stays at 0.
+
+## 2026-11-28 — qBittorrent: the config reset of 11-22 undone, and why it happened
+
+To understand this, read the header of [apps/zeef/qbittorrent.yaml](apps/zeef/qbittorrent.yaml), then
+[apps/zeef/qbittorrent-config-backup.yaml](apps/zeef/qbittorrent-config-backup.yaml) and "Restoring
+qBittorrent's config" in [apps/zeef/README.md](apps/zeef/README.md). The entry above has what was found
+first.
+
+- **What the reset did,** besides the 403s and the moves described above:
+  - The moves (692 GB, 259 torrents; `BT_backup` has two files per torrent) went onto the NAS volume
+    that holds every PVC and PostgreSQL (1 TB, 72% full afterwards). The Multimedia share is a
+    different volume (3.1 TB). The NAS's daily snapshots since 11-23 hold that data too.
+  - With no queueing and no seeding limit, all 259 torrents seeded at once, on memory-mapped disk
+    I/O over NFS: 4.75 TB read from the NAS in six days, 17 MB/s on 11-28 for 8 MB/s of upload, and
+    the NAS was noticeably slow that day.
+  - The startup probe (3 minutes) killed the new pod twice while it loaded the torrents and started
+    the moves. Four torrents lost their data in the interrupted moves; the library has those episodes.
+- **Why it happened** (Loki: kured's log and both pods' stdout):
+  - 02:00:57Z: kured drained gembernode-01 for a reboot and evicted `qbittorrent-…-782cm`. The
+    ReplicaSet started the replacement (`…-dmbsp`, on gembernode-03) at once: a Deployment's
+    `Recreate` only holds during a rollout, not for an evicted pod.
+  - 02:01:02: the old qBittorrent got SIGTERM and began saving resume data and its config. It saves
+    the config by writing `qBittorrent_new.conf`, deleting `qBittorrent.conf`, then renaming.
+  - 02:01:05: the new pod's init tripped over one of the old one's temporary resume files as it
+    disappeared (`find: '…/BT_backup/a5fa…fastresume.ZeIeho': No such file or directory`). 02:01:11:
+    the init found no `qBittorrent.conf`. 02:01:14: the new qBittorrent started without settings
+    and wrote its defaults at 02:01:22.
+- **Restored** from the QNAP's snapshot `GMT+01_2026-11-22_0100` (Storage & Snapshots, DataVol1,
+  daily at 01:00) with File Station's Restore, which kept the owner. qBittorrent was stopped first
+  (scaled to 0, with the Deployment annotated `kustomize.toolkit.fluxcd.io/reconcile=disabled` so
+  Flux would leave it at 0; the annotation goes with the Deployment below). The file brought back the
+  password, the API key the apps still had (nothing to paste), the save paths, queueing (30 active),
+  the 7-day seeding limit and the speed limits. Started at 16:41Z: the apps' 403s stopped and
+  Cleanuparr reported the client healthy. Start to WebUI took 11 seconds.
+- **The restored file differs from the 2026-11-11 entries:**
+  - No ratio limit (`GlobalMaxRatio=-1`), only `GlobalMaxSeedingMinutes=10080`.
+  - No `Session\DiskIOType`, so it had run on mmap since the downgrade. Added
+    `Session\DiskIOType=SimplePreadPwrite` to the file before starting (the enum's name, from 5.2.4's
+    `session.h`; in the WebUI: Advanced → Disk IO type, "Simple pread/pwrite"). That avoided a restart
+    in the middle of the moves. The file as restored is kept as
+    `qBittorrent.conf.restored-from-snapshot-2026-11-22`.
+  - `FileLogger\Path=logs`, a relative path, with which 5.2.4 writes no log file: the log stops at
+    2026-11-11 20:38 (5.3.0's last exit) and only resumes while the reset config was in use. Set an
+    absolute path (`/config/qBittorrent/logs`) in Options → Behavior.
+- **The 692 GB go back:** with the default save path on `/data` again, qBittorrent moves every
+  torrent to `/data/@Downloads/complete/<category>`, at about 30 MB/s, about 6 hours. They stay
+  separate copies of the library files (no hardlinks), and Sonarr and Radarr remove most of them once
+  they pass 7 days of seeding. DataVol1 gets the space back once the snapshots of 11-23 to 11-28
+  expire.
+- **Prevention, in this change:**
+  - **qBittorrent is a StatefulSet.** Its controller creates the new pod only once the old one is
+    gone, evictions included. The price: a pod on a node that dies (rather than being drained) stays
+    there until the node returns or the pod is deleted with `--force`.
+  - **`terminationGracePeriodSeconds: 120`.** Stopping it at 16:29Z on 11-28, with the NAS busy, the
+    kubelet killed it after 30 seconds: the log ends at "termination initiated", with no "ready to
+    exit". That time the config was untouched.
+  - **The startup probe allows 10 minutes** instead of 3.
+  - **A nightly copy** of `qBittorrent.conf` and `categories.json` (03:40, on the `sqlite-backups`
+    volume in `qbittorrent/<UTC time>/`, newest 30). The job refuses a config without a WebUI
+    password, an API key or a default save path on `/data`, and fails. "Backup is stale" then reports
+    it within 26 hours, and the good copies stay.
+  - An alert for the apps losing qBittorrent is a separate change (alerts for Zeef download
+    failures).
+- **Not changed:** the other Zeef apps with their config on NFS (Sonarr, Radarr, Prowlarr, Bazarr,
+  Cleanuparr, Seerr, AudioBookRequest) are Deployments with `Recreate` too, so a drain can overlap them
+  in the same way. Their databases are in PostgreSQL; the files at risk are things like `config.xml`.
+- **Tested before the merge:**
+  - The backup script, from the ConfigMap, in the same image as user 1000:100: the live config was
+    copied (with `KEEP=2`, two of three copies stayed); the 117-byte reset config failed, missing all
+    three; a copy of the live config with the save path under `/config` failed.
+  - `flux build` of `apps` and `infrastructure`; a server-side dry run of the StatefulSet, the two
+    Services, the ConfigMap and the CronJob; the alert rule parses from the generated ConfigMap.
+    `validate.py` didn't run locally (no kubeconform); CI runs it.
+- **The merge, only after the moves are done** (`/config/Downloads/*` empty): stopping qBittorrent
+  in the middle of a move is what cost four torrents their data on 11-22.
+  1. `kubectl -n zeef scale deploy/qbittorrent --replicas=0` (the annotation keeps Flux from scaling
+     it back), and wait until its pod is gone. Without this, the StatefulSet's pod and the
+     Deployment's would overlap, which is the race above.
+  2. Merge. Flux creates the StatefulSet (pod `qbittorrent-0`) and prunes the Deployment. If the
+     Deployment is still there, `kubectl -n zeef delete deploy/qbittorrent`.
+  3. `kubectl -n zeef create job --from=cronjob/qbittorrent-config-backup qbittorrent-config-backup-first`:
+     its log says what it copied, and the stale-backup alert covers it from then on.
+  4. Restart Grafana, so it loads the changed alert rule.
+  5. Later: remove the empty folders in `/config/Downloads` and the `.restored-from-snapshot` copy.

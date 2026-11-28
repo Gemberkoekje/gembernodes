@@ -6,6 +6,7 @@ namespace: zeef
 resources:
   - zeef-stack-secrets.yaml
   - qbittorrent.yaml
+  - qbittorrent-config-backup.yaml
   - prowlarr.yaml
   - sonarr.yaml
   - radarr.yaml
