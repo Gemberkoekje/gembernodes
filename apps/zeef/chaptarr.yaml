@@ -83,13 +83,16 @@ spec:
               mountPath: /config
             - name: data
               mountPath: /data
+          # Idles at about 250 MiB, but every RSS sync (every 15 minutes, about 1,050 releases) peaks
+          # near 1 GiB since 0.9.1000 (300-400 MiB on 0.9.965). At a 1Gi limit one of those peaks was
+          # OOM-killed (NOTES.md, 2026-11-28).
           resources:
             requests:
               cpu: 100m
               memory: 384Mi
             limits:
               cpu: "1"
-              memory: 1Gi
+              memory: 2Gi
       volumes:
         - name: config
           persistentVolumeClaim:
