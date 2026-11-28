@@ -3428,3 +3428,34 @@ To understand this, read [ingress/klaverjas-route.yaml](ingress/klaverjas-route.
 - **After the merge:** `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok once the certificate is issued (a
   minute or two), and `curl -sI https://klaverjas.gemberkoekje.nl/beheer` shows `location:
   https://samenspelers.gemberkoekje.nl/beheer`.
+
+## 2026-11-28 — mosquitto: an MQTT broker, for the SenseGuard presence sensor
+
+To understand this, read [apps/mosquitto/README.md](apps/mosquitto/README.md), then
+[apps/mosquitto/deployment.yaml](apps/mosquitto/deployment.yaml) and [mosquitto.conf](apps/mosquitto/mosquitto.conf).
+
+- **Why:** a SONOFF SenseGuard Presence Core 24G (SNWF-06P24, Wi-Fi) on 192.168.1.71. It reaches Home Assistant through
+  Matter or MQTT. Matter would give only presence and illuminance, and needs a Matter server next to Home Assistant with
+  IPv6 on gembernode-01 (the matter.js server's docs call self-run containers unsupported). MQTT, by SONOFF's FAQ, gives
+  more settings and entities, and the broker is an ordinary workload other devices can use too. The user chose MQTT.
+- **How:** Mosquitto in its own namespace `mosquitto` (`restricted`): `home-automation` is privileged and kept for Home
+  Assistant alone. `192.168.1.237:1883` for the LAN, `mosquitto.mosquitto.svc.cluster.local:1883` for Home Assistant.
+  Plain MQTT with a login, no TLS (LAN and Tailscale only); anonymous clients are refused.
+- **Users:** `homeassistant` and `devices`, passwords from the new 1Password item `mosquitto-secrets`. An init container
+  hashes them with `mosquitto_passwd` into a password file on an in-memory emptyDir on every start, so Git holds no
+  hashes and a new password needs only a restart.
+- **Mosquitto 2.1** (`2.1.4-alpine`, the current release): it deprecates `password_file` in favour of the password-file
+  plugin, so the config loads that (`global_plugin`, `plugin_opt_password_file`), as in the plugin's own test config.
+  Mosquitto wants the file owned by its user and not world-readable (a warning now, refused in a later version): the pod
+  runs as 1883:1883 throughout and the init container sets 0600. `mosquitto_passwd` writes a temporary file in `/tmp`,
+  so the init container has an emptyDir there (read-only root filesystem).
+- **Persistence on NFS** (`mosquitto-data`, 256Mi): Home Assistant reads the devices' retained discovery configs at each
+  start, so a broker restart mustn't lose them. Not SQLite, so `qnap-nfs` is fine and the pod isn't tied to a node.
+  `fsGroupChangePolicy: OnRootMismatch` (the PostgreSQL gotcha above).
+- **Not tested here:** the broker wasn't run in this session (building or pulling it was not possible), so the config
+  rests on Mosquitto 2.1.4's man page, image and plugin sources. The first start's log is the check.
+- **Before the merge:** the item `mosquitto-secrets` with `HOMEASSISTANT_PASSWORD` and `DEVICES_PASSWORD`
+  (`openssl rand -hex 32` each; the sensor takes at most 64 characters).
+- **After the merge:** `kubectl -n mosquitto get pods,svc,pvc` shows 1/1 Running, `192.168.1.237` and the PVC Bound; the
+  log has no errors or permission warnings. Then the MQTT integration in Home Assistant and the sensor's MQTT settings
+  (README, "Home Assistant" and "The SenseGuard sensor"); the sensor's entities appear under the MQTT integration.

@@ -36,3 +36,4 @@ resources:
 - ltr-hud-namespace.yaml
 - geneaducatie-namespace.yaml
 - klaverjas-namespace.yaml
+- mosquitto-namespace.yaml

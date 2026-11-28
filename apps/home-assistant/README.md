@@ -22,6 +22,7 @@ decisions and open steps are in [docs/home-assistant-plan.md](../../docs/home-as
 | Secrets | 1Password items `homeassistant-secrets` and `homeassistant-monitoring` (the second shared with `monitoring`) |
 | Monitoring: Prometheus reads every entity; Grafana's alerts arrive here and on the phone | [configuration.yaml](configuration.yaml) (`prometheus:`, `automation git:`) and `infrastructure/monitoring`. [Below](#monitoring) |
 | Our own Tuya Local device definitions | [tuya-local/](tuya-local/) in Git, copied into Tuya Local on every start (below) |
+| MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
 
 ## Before the first deploy
 

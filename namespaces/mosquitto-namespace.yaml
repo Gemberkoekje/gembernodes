@@ -1,0 +1,9 @@
+# Mosquitto (apps/mosquitto), the MQTT broker for Home Assistant and the devices that speak MQTT.
+# "restricted": the pod runs as the image's own non-root user, with no privilege escalation, no
+# capabilities and a read-only root filesystem.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mosquitto
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

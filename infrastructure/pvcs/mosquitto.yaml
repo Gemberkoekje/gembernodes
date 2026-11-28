@@ -1,0 +1,18 @@
+# Mosquitto's persistence file (mounted at /mosquitto/data): retained messages survive a restart,
+# among them Home Assistant's MQTT discovery configs, which the devices publish retained. Not SQLite,
+# so NFS is fine and the pod can run on any node. Flux never prunes it: qnap-nfs deletes the
+# directory with the claim.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mosquitto-data
+  namespace: mosquitto
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: qnap-nfs
+  resources:
+    requests:
+      storage: 256Mi
