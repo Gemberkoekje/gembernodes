@@ -37,3 +37,4 @@ resources:
 - geneaducatie-namespace.yaml
 - klaverjas-namespace.yaml
 - kris-namespace.yaml
+- mosquitto-namespace.yaml

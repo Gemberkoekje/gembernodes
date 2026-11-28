@@ -10,3 +10,4 @@ resources:
 - zeef.yaml
 - home-automation.yaml
 - ltr-hud.yaml
+- mosquitto.yaml
