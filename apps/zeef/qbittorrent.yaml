@@ -1,16 +1,22 @@
 # qBittorrent: the torrent engine behind Sonarr, Radarr and (from phase 2) Zeef.
 # Downloads go to /data/@Downloads on the QNAP Multimedia share; Sonarr/Radarr hardlink finished
-# files into Movies/ and TV Shows/ on the same share. Settings live in its WebUI (see README.md).
+# files into Movies/ and TV Shows/ on the same share. Settings live in its WebUI (see README.md);
+# qbittorrent-config-backup.yaml copies them nightly.
+#
+# A StatefulSet, not a Deployment: only one qBittorrent may ever use /config. A Deployment's
+# Recreate strategy only holds during a rollout. When kured drained a node on 2026-11-22, the
+# ReplicaSet started the replacement while the old pod was still saving its config on NFS, and the
+# new one started on defaults (NOTES.md, 2026-11-28). A StatefulSet starts the new pod only once
+# the old one is gone. The price: if a node dies outright, the pod stays on it until the node comes
+# back or the pod is deleted with --force.
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: qbittorrent
   namespace: zeef
 spec:
   replicas: 1
-  # One writer for its config and resume data; two pods would also be the same peer twice.
-  strategy:
-    type: Recreate
+  serviceName: qbittorrent
   selector:
     matchLabels:
       app: qbittorrent
@@ -22,6 +28,9 @@ spec:
       # No fsGroup: the kubelet would chown every file on /data, which is the media library.
       # The image drops to PUID/PGID itself.
       enableServiceLinks: false
+      # On exit qBittorrent saves the resume data of every torrent and then its config, over NFS.
+      # 30 seconds was not enough on 2026-11-28 with a busy NAS: the kubelet killed it halfway.
+      terminationGracePeriodSeconds: 120
       containers:
         - name: qbittorrent
           # Held at 5.2.4 (libtorrent 2.0.15) until MyAnonamouse allows 5.3.x; it did not on
@@ -53,12 +62,14 @@ spec:
             - name: peers-udp
               containerPort: 49160
               protocol: UDP
-          # The WebUI has no anonymous health endpoint; a listening port is enough.
+          # The WebUI has no anonymous health endpoint; a listening port is enough. It opens only
+          # after every torrent has loaded: over 3 minutes on 2026-11-22, when the old limit (36)
+          # killed it twice mid-start. Now 10 minutes.
           startupProbe:
             tcpSocket:
               port: http
             periodSeconds: 5
-            failureThreshold: 36
+            failureThreshold: 120
           livenessProbe:
             tcpSocket:
               port: http

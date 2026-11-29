@@ -321,9 +321,11 @@ data:
             annotations:
               summary: '{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} is at its memory limit and thrashing ({{ printf "%.0f" $values.A.Value }} major page faults/s). Raise its memory limit'
           # A backup CronJob whose last successful run is too old: the nightly ones (the PostgreSQL
-          # dump and the SQLite copies in apps/zeef/sqlite-backup.yaml) after 26 hours, Jellyfin's
-          # weekly one after 170. A failed or stuck run shows up here; a job that never succeeded
-          # has no last-success time and stays silent, so check a new one by hand once.
+          # dump, the SQLite copies in apps/zeef/sqlite-backup.yaml and qBittorrent's config in
+          # apps/zeef/qbittorrent-config-backup.yaml, which also fails on a config that looks reset)
+          # after 26 hours, Jellyfin's weekly one after 170. A failed or stuck run shows up here; a
+          # job that never succeeded has no last-success time and stays silent, so check a new one
+          # by hand once.
           - uid: backup-stale
             title: Backup is stale
             condition: C
@@ -335,7 +337,7 @@ data:
                 datasourceUid: prometheus
                 model:
                   refId: A
-                  expr: 'max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|sqlite-backup-.+"}) / 3600 > 26) or max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob="jellyfin-backup"}) / 3600 > 170)'
+                  expr: 'max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|sqlite-backup-.+|qbittorrent-config-backup"}) / 3600 > 26) or max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob="jellyfin-backup"}) / 3600 > 170)'
                   instant: true
               - refId: C
                 datasourceUid: "__expr__"
