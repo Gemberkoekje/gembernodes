@@ -3840,3 +3840,117 @@ To understand this, read [apps/mosquitto/README.md](apps/mosquitto/README.md), t
 - **After the merge:** `kubectl -n mosquitto get pods,svc,pvc` shows 1/1 Running, `192.168.1.237` and the PVC Bound; the
   log has no errors or permission warnings. Then the MQTT integration in Home Assistant and the sensor's MQTT settings
   (README, "Home Assistant" and "The SenseGuard sensor"); the sensor's entities appear under the MQTT integration.
+
+## 2026-11-29 — Grafana: its database moves from SQLite on NFS to PostgreSQL
+
+To understand this, read the `database` block and the `wait-for-postgres` init container in
+[infrastructure/monitoring/grafana-release.yaml](infrastructure/monitoring/grafana-release.yaml), then
+the `managed.roles` entry in [configuration/postgresql-cluster.yaml](configuration/postgresql-cluster.yaml)
+and [configuration/grafana-database.yaml](configuration/grafana-database.yaml).
+
+- **Why:** `grafana.db` (SQLite) sat on the NFS volume `grafana-qnap`. SQLite takes one lock on the
+  file for every write, and over NFS each write waits on the NAS, so when the NAS is busy the next
+  writer gives up. Loki, `{namespace="monitoring", container="grafana"}`, "database is locked" and
+  "Database locked, sleeping then retrying" per day: 10–20 from 11-19 to 11-21, 154 on 11-22, 9192 on
+  11-23, 6255 on 11-24 (qBittorrent seeding 259 torrents from NFS, entry of 2026-11-28), 30–90 from
+  11-25 to 11-27, 228 on 11-28, 2050 on 11-29 by 13:00Z. The cost:
+  - alert rules that failed to evaluate (`failed to build query 'A': ... database is locked
+    (SQLITE_BUSY)`), 8 rules at once at 00:01Z on 11-22, 11-23, 11-28 and 11-29;
+  - "Failed to save alert rule state" (taking 1.5 minutes), "Failed to save history batch", and errors
+    in the dashboard service's cleanup;
+  - in the 24 hours up to 13:45Z on 11-29: 2305 lock lines, 4 failed evaluations (all of them locks),
+    53 failed state or history saves.
+- **PostgreSQL, not SQLite on `local-path`:**
+  - Grafana can still move between nodes. Tied to one node by `local-path`, it couldn't report that
+    node going down ("Node not ready"), and every kured reboot of that node would stop the alerting.
+  - The repository's rule so far: apps that can use PostgreSQL do (Sonarr, Radarr, Prowlarr...);
+    `local-path` is for those that can't (Jellyfin, Chaptarr).
+  - The nightly `pg_dumpall` already covers it; `local-path` would need a backup job of its own.
+  - CloudNativePG's image doesn't run in FIPS mode: `md5()` works there (checked), unlike on the old
+    Bitnami server that kept Chaptarr off it.
+  - The price: Grafana needs PostgreSQL to start, and PostgreSQL is on the NAS as well. With the NAS
+    down the alerting is down, as it was with `grafana.db` on it. On a busy NAS PostgreSQL waits too,
+    but its writers don't lock each other out: a slow write is slow, not an error.
+- **How:**
+  - The role `grafana` is declared in the Cluster (`managed.roles`, connection limit 20), with its
+    password from the new 1Password item `grafana-postgres`, read into both `postgresql` (for
+    CloudNativePG) and `monitoring` (for Grafana). The database is a CloudNativePG `Database` object
+    (reclaim policy `retain`). The other apps' roles and databases were made by hand; this is the
+    first one declared in Git. CloudNativePG leaves the roles it isn't given alone.
+  - Grafana: `[database]` with `postgres-rw.postgresql.svc.cluster.local` (the new name, not the
+    `postgresql.flux-system` ExternalName that the CloudNativePG plan retires), `ssl_mode = require`,
+    at most 10 connections. The password comes in as `GF_DATABASE_PASSWORD`.
+  - A `wait-for-postgres` init container that logs in as `grafana`, where `pg_isready` wouldn't. On the
+    first rollout Flux applies the HelmRelease (`infrastructure`) a moment before the role and
+    database (`configuration`); without it Grafana would crash-loop until they exist.
+  - The NFS volume stays, for the plugins (430 MB, fetched once). The old `grafana.db` and its
+    `.pre-grafana12`/`.pre-grafana13` copies stay on it, unused.
+- **What was in `grafana.db`** (a copy of 13:18Z, 22 MB, `quick_check` ok):
+  - Rebuilt from Git at the first start: the 10 dashboards, both folders, the 3 data sources, the 20
+    alert rules, the 2 contact points and the policy.
+  - Made again from `grafana-secret`: the one user, `admin`.
+  - Copied by a one-off export ([docs/grafana-postgresql-history-export.yaml](docs/grafana-postgresql-history-export.yaml)):
+    the alert history, 30,366 annotations (every state change since 2026-06-18) with their tags. The
+    new database numbers the rules and dashboards afresh, so each row gets the id that its rule (by
+    uid) and its dashboard have there. The SQL runs in one transaction and refuses to run twice.
+  - Not carried over: the admin's session (log in again); each rule's current state (the rules start
+    Normal and evaluate again, so an alert firing at the switch fires again after its `for` and mails
+    again; none fired at 13:18Z); the notification log; 57 dashboard versions (the dashboards come
+    from Git); `alert_instance` rows (stale since 11-12); cached plugin keys.
+  - Nothing made in the UI: no API keys, service accounts, teams, playlists, library panels, stars,
+    preferences, silences or hand-made annotations.
+  - The "Alerts" folder gets a new uid. Nothing in the repository refers to it, but the alerts carry
+    it as a label, so a Home Assistant notification open at the switch may not clear by itself.
+- **Found:** `GF_<SECTION>_<KEY>__FILE` variables don't work on the distroless image: the regular
+  image's entrypoint script reads them, and this one has none. A test admin password given that way
+  stayed `admin`. Grafana reads plain `GF_*` variables itself, hence `GF_DATABASE_PASSWORD`.
+- **Tested before the merge:**
+  - Grafana 13.3.2 (this image) on PostgreSQL 18.6 (the Cluster's image), both in one throwaway pod,
+    with this repository's dashboards, data sources and rules, and the notifications sent nowhere:
+    728 migrations, everything provisioned, all 20 rules healthy and their state saved, no errors.
+  - A rehearsal on a throwaway CloudNativePG Cluster (`local-path`), with this PR's role (from an
+    Opaque Secret, as the 1Password operator makes them), `Database` object, `[database]` settings
+    and init container. Grafana was started before the Cluster existed: the init container waited
+    through "Host is unreachable" and `database "grafana" does not exist`, then Grafana started with
+    no restart. Its connections use TLS 1.3.
+  - The export pod from `docs/`, on the live volume, piped into the rehearsal Cluster's `psql`:
+    30,368 rows in 3 seconds, each with its rule and dashboard; a second run refused. Through
+    Grafana's API (first test): each rule's History shows its rows (Backup is stale 12, Node not
+    ready 20, the Zeef rule 4), and the Error logs dashboard 804 annotations.
+  - `flux build` of `configuration` and `infrastructure`; a server-side dry run (the CloudNativePG
+    webhook included) of the Cluster, the `Database`, both `OnePasswordItem`s and the HelmRelease;
+    `kubectl diff`: the Cluster only gains `managed.roles`, which CloudNativePG applies without a
+    restart. Chart 14.6.1 rendered with these values. `validate.py` didn't run locally (no
+    kubeconform); CI runs it. The test resources are deleted.
+- **Before the merge:** the 1Password item `grafana-postgres` (vault Gembercluster), a Login with
+  `username` = `grafana` and `password` = 32 letters and digits (no symbols: Grafana puts it into a
+  PostgreSQL connection string, where spaces, quotes and backslashes would need quoting).
+- **The merge:**
+  1. Merge, then `flux reconcile kustomization configuration --with-source`. Grafana's old pod stops
+     (`Recreate`); the new one waits in `wait-for-postgres` (`kubectl -n monitoring logs
+     deploy/grafana -c wait-for-postgres` shows psql's reason) until the role and database exist, a
+     minute or two.
+  2. `kubectl -n postgresql get database grafana` says APPLIED `true`, and
+     `kubectl -n postgresql get cluster postgres -o jsonpath='{.status.managedRolesStatus}'` lists
+     `grafana` as reconciled.
+  3. Grafana's log: `Connecting to DB` with `dbtype=postgres`, `migrations completed`, `finished to
+     provision alerting` and `dashboards`, and no errors.
+  4. Copy the history, with the four commands at the top of
+     `docs/grafana-postgresql-history-export.yaml`: the export says how many rows, psql says
+     `annotations_copied`. "imported already?" means it was.
+  5. Log in at `https://grafana.lan.gemberkoekje.nl/grafana/` with the password in `grafana-secret`.
+     A rule's History (Flux resource not ready, say) goes back to before the switch.
+- **How to tell it worked** (Grafana's Explore on Loki, or the API proxy): over the next 24 hours,
+  through the next 00:00–01:00Z (the NAS's snapshot and the nightly backups) or the next busy NAS,
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |~ "database is locked|SQLITE_BUSY" [24h]))`
+    is 0 (2305 before);
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |= "Failed to evaluate rule" [24h]))`
+    is 0, or only data source errors (4 before, all locks);
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |~ "Failed to save alert rule state|Failed to save history batch" [24h]))`
+    is 0 (53 before);
+  - new trouble from PostgreSQL would show in
+    `{namespace="monitoring", container="grafana"} |= "level=error" |~ "pq: |connection refused|too many clients|timeout"`.
+- **Rollback:** revert the PR. Grafana opens the old `grafana.db` again, untouched since the switch;
+  what it wrote to PostgreSQL in between stays there. The role and database stay too (retain).
+- **Later:** after a few weeks, delete `grafana.db`, `grafana.db.pre-grafana12` and
+  `grafana.db.pre-grafana13` from the volume, and `docs/grafana-postgresql-history-export.yaml`.

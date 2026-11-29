@@ -1,0 +1,13 @@
+# Grafana's database on the shared PostgreSQL server (postgresql-cluster.yaml), owned by the
+# `grafana` role declared there. CloudNativePG creates it; deleting this object leaves the database
+# in place (the default reclaim policy, retain). Why Grafana left SQLite: NOTES.md, 2026-11-29.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: grafana
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgres
+  name: grafana
+  owner: grafana

@@ -18,16 +18,46 @@ spec:
   interval: 6m
   values:
     replicas: 1
-    # Stop the old pod before starting the new one. With the chart's RollingUpdate, both ran
-    # during a rollout and wrote the same SQLite grafana.db on NFS at once: Grafana 12's first
-    # start crashed on "database is locked". Grafana 13's first start also moves dashboards and
-    # folders into unified storage in one long transaction, which must not race the old pod.
+    # Stop the old pod before starting the new one. Two Grafanas would each evaluate every rule and
+    # send every alert (they aren't set up as an HA pair), and a major upgrade's migrations (13's
+    # move into unified storage was one) must not race the old pod.
     deploymentStrategy:
       type: Recreate
     # Merged into the chart's pod securityContext (fsGroup 472): only re-apply the group to the
     # NFS volume when its root doesn't match, instead of to every file on each start.
     securityContext:
       fsGroupChangePolicy: OnRootMismatch
+    # Start only once Grafana's own login works on PostgreSQL, instead of crash-looping: through a
+    # reboot, and on the first rollout, where Flux applies this release (infrastructure) a moment
+    # before the role and database (configuration). pg_isready alone wouldn't do: it doesn't log in.
+    # psql's own error (a wrong password, a missing database) shows in this container's log.
+    extraInitContainers:
+      - name: wait-for-postgres
+        image: postgres:17-alpine
+        command:
+          - sh
+          - -c
+          - until psql -h postgres-rw.postgresql.svc.cluster.local -U grafana -d grafana -qtAc "select 1" >/dev/null; do echo "waiting for postgres"; sleep 2; done
+        env:
+          - name: PGPASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: grafana-postgres
+                key: password
+          - name: PGSSLMODE
+            value: require
+          - name: PGCONNECT_TIMEOUT
+            value: "5"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            memory: 64Mi
     admin:
       existingSecret: grafana-secret
       userKey: user
@@ -36,6 +66,9 @@ spec:
       type: ClusterIP
     ingress:
       enabled: false
+    # /var/lib/grafana: the plugins (Infinity, and Grafana's own preinstalled apps), read at start.
+    # The database isn't here any more (see `database` below); the old grafana.db and its
+    # .pre-grafana12/.pre-grafana13 copies stay on the volume, unused.
     persistence:
       enabled: true
       size: 2Gi
@@ -44,6 +77,21 @@ spec:
         - ReadWriteOnce
       existingClaim: grafana-qnap
     grafana.ini:
+      # The database: its own, on the shared PostgreSQL server, with a role and database declared in
+      # configuration/ (postgresql-cluster.yaml, grafana-database.yaml). It used to be SQLite on the
+      # NFS volume, where a busy NAS made writes wait for the file lock: thousands of "database is
+      # locked" a day, and alert rules that failed to evaluate (NOTES.md, 2026-11-29). The password
+      # comes from GF_DATABASE_PASSWORD (envValueFrom). TLS without checking the certificate, like
+      # psql's sslmode=require: CloudNativePG signs it with its own CA.
+      database:
+        type: postgres
+        host: postgres-rw.postgresql.svc.cluster.local:5432
+        name: grafana
+        user: grafana
+        ssl_mode: require
+        # Grafana's default is no limit; the role allows 20 (postgresql-cluster.yaml).
+        max_open_conn: 10
+        max_idle_conn: 2
       server:
         # Grafana is reached at https://grafana.lan.gemberkoekje.nl (LAN and Tailscale only), through
         # the LAN name switchboard in infrastructure/lan-proxy. root_url is built from this, and so
@@ -133,6 +181,13 @@ spec:
     # The bot's API key, for the SpaceTraders API data source above (spacetraders-secrets.yaml). Optional: without it
     # Grafana still starts, and only the snapshots dashboard fails, with the bot's 401.
     envValueFrom:
+      # The `grafana` role's password on PostgreSQL (grafana-postgres-secret.yaml). Not optional:
+      # without it Grafana can't open its database. Grafana reads GF_<SECTION>_<KEY> itself; the
+      # chart's distroless image has no entrypoint script, so GF_..._FILE variables don't work.
+      GF_DATABASE_PASSWORD:
+        secretKeyRef:
+          name: grafana-postgres
+          key: password
       SPACETRADERS_INTERNAL_API_KEY:
         secretKeyRef:
           name: spacetraders-secrets
