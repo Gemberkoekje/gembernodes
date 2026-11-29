@@ -26,6 +26,20 @@ data:
             settings:
               url: http://homeassistant.home-automation.svc.cluster.local:8123/api/webhook/$__env{GRAFANA_WEBHOOK_ID}
               httpMethod: POST
+      # Only the heartbeat (rule group watchdog below), never email: it fires all the time. Home
+      # Assistant warns on the phone when it stops arriving (apps/home-assistant/configuration.yaml,
+      # "Grafana watchdog"). Its own webhook, whose ID is the alerts' ID above plus "-heartbeat":
+      # Home Assistant builds the same one (apps/home-assistant/deployment.yaml), so there is no
+      # second secret to set up. Without GRAFANA_WEBHOOK_ID the two IDs differ, no heartbeat
+      # arrives, and the watchdog warns: rightly, as no alert reaches Home Assistant then either.
+      - orgId: 1
+        name: Heartbeat
+        receivers:
+          - uid: heartbeat-receiver
+            type: webhook
+            settings:
+              url: http://homeassistant.home-automation.svc.cluster.local:8123/api/webhook/$__env{GRAFANA_WEBHOOK_ID}-heartbeat
+              httpMethod: POST
   policies.yaml: |
     apiVersion: 1
     policies:
@@ -36,6 +50,18 @@ data:
         group_interval: 5m
         repeat_interval: 12h
         routes:
+          # The heartbeat (rule group watchdog below), to Home Assistant only, and again every 5
+          # minutes while it fires, which is always. Grafana looks every group_interval and resends
+          # once repeat_interval has passed since the last one: every 5m25s, measured. Home
+          # Assistant warns after 15 minutes without one. First in the list, without continue, so it
+          # never reaches Email. Matched on the rule's title: keep both in step.
+          - receiver: Heartbeat
+            object_matchers:
+              - ['alertname', '=', 'Grafana heartbeat']
+            group_by: ['alertname']
+            group_wait: 0s
+            group_interval: 1m
+            repeat_interval: 5m
           # The Kasboek warning (group kasboek below): at 09:00 Amsterdam, once a day while it lasts.
           # This route only notifies inside kasboek-morning (09:00-10:00, muteTimes below), and Grafana
           # looks every group_interval (5 minutes), so the first look after nine sends it. The 12-hour
@@ -62,6 +88,34 @@ data:
   rules.yaml: |
     apiVersion: 1
     groups:
+      # Grafana is the only thing that sends alerts: Prometheus has no Alertmanager. On 2026-11-29
+      # its pod waited for a missing Secret for hours, every rule stopped, and nothing said so. This
+      # rule fires all the time and goes only to Home Assistant (contact point Heartbeat, its own
+      # route), which warns on the phone when it stops arriving: Grafana is down or can't start, its
+      # rules don't evaluate, or its notifications don't go out. A plain number, no data source, so a
+      # Prometheus or Loki outage doesn't stop it (those show as DatasourceError on the other rules),
+      # and Alerting on NoData or error as a second guard. It shows as firing in Grafana's alert list;
+      # that is it working.
+      - orgId: 1
+        name: watchdog
+        folder: Alerts
+        interval: 1m
+        rules:
+          - uid: grafana-heartbeat
+            title: Grafana heartbeat
+            condition: A
+            data:
+              - refId: A
+                datasourceUid: "__expr__"
+                model:
+                  refId: A
+                  type: math
+                  expression: "1"
+            noDataState: Alerting
+            execErrState: Alerting
+            for: 0s
+            annotations:
+              summary: 'Grafana evaluates its rules and sends notifications. Always firing: Home Assistant warns when this stops arriving'
       - orgId: 1
         name: error-logs
         folder: Alerts

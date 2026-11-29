@@ -96,6 +96,12 @@ spec:
                   name: homeassistant-monitoring
                   key: GRAFANA_WEBHOOK_ID
                   optional: true
+            # The webhook of Grafana's heartbeat (configuration.yaml, "Grafana watchdog"): the ID
+            # above plus "-heartbeat", as Grafana's contact point Heartbeat builds it, so it needs no
+            # secret of its own. Kubernetes fills in $(GRAFANA_WEBHOOK_ID) from the variable above;
+            # without the item it stays as written, the IDs differ and the watchdog warns.
+            - name: GRAFANA_HEARTBEAT_WEBHOOK_ID
+              value: "$(GRAFANA_WEBHOOK_ID)-heartbeat"
           ports:
             - name: http
               containerPort: 8123

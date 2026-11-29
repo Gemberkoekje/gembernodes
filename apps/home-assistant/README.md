@@ -20,7 +20,7 @@ decisions and open steps are in [docs/home-assistant-plan.md](../../docs/home-as
 | History, logbook, statistics (the recorder) | Database `homeassistant` on the shared PostgreSQL |
 | Backups | `/config/backups`: PVC `homeassistant-backups` on the NAS |
 | Secrets | 1Password items `homeassistant-secrets` and `homeassistant-monitoring` (the second shared with `monitoring`) |
-| Monitoring: Prometheus reads every entity; Grafana's alerts arrive here and on the phone | [configuration.yaml](configuration.yaml) (`prometheus:`, `automation git:`) and `infrastructure/monitoring`. [Below](#monitoring) |
+| Monitoring: Prometheus reads every entity; Grafana's alerts arrive here and on the phone; a warning when Grafana's heartbeat stops | [configuration.yaml](configuration.yaml) (`prometheus:`, `template:`, `automation git:`) and `infrastructure/monitoring`. [Below](#monitoring) |
 | Our own Tuya Local device definitions | [tuya-local/](tuya-local/) in Git, copied into Tuya Local on every start (below) |
 | MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
 
@@ -122,6 +122,16 @@ Two links with `infrastructure/monitoring`, both through Home Assistant's Servic
   the UI) shows each one as a notification under the bell and pushes it to every phone with the
   Companion app; when the alert resolves, it clears the notification and replaces the push with
   "Resolved: …". Tapping the push opens Grafana (LAN and Tailscale only).
+- **The Grafana watchdog.** Grafana is the only thing that sends alerts, so when it is down, or
+  can't start, nothing tells you. It sends a heartbeat every 5 or 6 minutes: the rule **Grafana
+  heartbeat**, which always fires, through its own contact point **Heartbeat** to a webhook of its own
+  here (never by email). `template:` in [configuration.yaml](configuration.yaml) keeps the time of
+  the last one (`sensor.grafana_heartbeat`). `binary_sensor.grafana_alerting` turns on (Problem)
+  after 15 minutes without one. The automation **Grafana watchdog** then makes a notification under
+  the bell and pushes "Grafana's alerting is down" to every phone, and "Grafana's alerting is back"
+  when heartbeats return. The heartbeat travels the alerts' own path (rule evaluation, Grafana's
+  Alertmanager, the webhook to here), so this also catches a Grafana that runs but whose alerts
+  don't go out.
 
 ### Setting it up
 
@@ -156,6 +166,16 @@ Email → Test sends a test alert to both the email address and Home Assistant: 
 "TestAlert" appears under the bell and on the phone. A test alert never resolves, so dismiss that
 one yourself.
 
+**The watchdog** needs no setup of its own. The heartbeat's webhook ID is `GRAFANA_WEBHOOK_ID`
+plus `-heartbeat`: [deployment.yaml](deployment.yaml) builds it as `GRAFANA_HEARTBEAT_WEBHOOK_ID`,
+and Grafana's contact point Heartbeat builds the same URL. To check: Developer tools → States,
+`sensor.grafana_heartbeat` is less than 7 minutes old, and `binary_sensor.grafana_alerting` is
+`off`. Grafana's alert list shows **Grafana heartbeat** as firing: that is it working. To see the
+warning for real, scale Grafana down for 16 minutes (Flux puts it back at its next reconcile, so
+suspend the HelmRelease first: `flux suspend helmrelease grafana -n monitoring`, then `kubectl -n
+monitoring scale deployment grafana --replicas 0`, and `flux resume helmrelease grafana -n
+monitoring` afterwards).
+
 ### Gotchas
 
 - **A wrong token counts as a failed login.** Five in a row ban the address Prometheus scrapes from
@@ -169,7 +189,16 @@ one yourself.
 - **The bell's notifications don't survive a restart** of Home Assistant (they're kept in memory).
   The pushes on the phone stay.
 - **Without the 1Password item** the webhook has the placeholder ID `not-configured`, reachable from
-  the LAN and Tailscale only, and Grafana posts to an empty ID, which reaches nothing.
+  the LAN and Tailscale only, and Grafana posts to an empty ID, which reaches nothing. The
+  heartbeat doesn't arrive either, so 15 minutes after Home Assistant starts the watchdog warns
+  that Grafana's alerting is down. That's true: no alert reaches Home Assistant then.
+- **After a restart of Home Assistant** the watchdog counts its 15 minutes from the start, not from
+  the last heartbeat, so it doesn't warn about the time Home Assistant itself was away. If Grafana
+  is still silent then, it warns again (the bell's notification is gone after a restart).
+- **What the watchdog can't see:** Home Assistant down too (the alert "Prometheus can't read Home
+  Assistant" emails, if Grafana is up), the email side of Grafana's alerts (only the webhook is
+  tested), or the whole house offline. An outside dead-man's switch on the contact point
+  Heartbeat would cover those; there is none.
 - **What is exported:** everything. To leave entities out, add a `filter:` (include or exclude by
   domain, entity or glob) under `prometheus:` in [configuration.yaml](configuration.yaml).
 

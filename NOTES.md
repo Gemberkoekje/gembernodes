@@ -4000,3 +4000,90 @@ To understand this, read the `kasboek` group at the end of
   the route with `kasboek-morning` (if Grafana doesn't start, provisioning failed: check its log). Then: the
   `kasboek` target is up in Prometheus, `kasboek_burndown_difference_euros` in Grafana's Explore matches the
   dashboard's "€ x boven/onder de lijn", and `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
+
+## 2026-11-29 — monitoring: a watchdog over Grafana, through a heartbeat to Home Assistant
+
+To understand this, read the `watchdog` group at the top of `rules.yaml`, the contact point Heartbeat and its route
+in [infrastructure/monitoring/grafana-alerting-provisioning.yaml](infrastructure/monitoring/grafana-alerting-provisioning.yaml),
+then `template:` and the automation `grafana_watchdog` in [apps/home-assistant/configuration.yaml](apps/home-assistant/configuration.yaml),
+and "Monitoring" in [apps/home-assistant/README.md](apps/home-assistant/README.md).
+
+- **Why:** Grafana is the only thing that sends alerts; Prometheus has no Alertmanager. After the database move
+  (entry above) the 1Password item `grafana-postgres` didn't exist, so neither did the Secret. From 13:45Z Grafana's
+  new pod sat in `Init:CreateContainerConfigError`, every alert rule stopped, and nothing said so. The user found out
+  only by asking whether a Kasboek alert would work. The item was made at 15:30Z, and Grafana was ready at
+  15:38:44Z; its first start, the one that ran all 728 migrations, was killed once by the liveness probe while it
+  was still loading plugins from the NFS volume, and the second went through.
+- **What:**
+  - Grafana: the rule **Grafana heartbeat** (group `watchdog`, every minute) always fires. It is a plain number (a
+    math expression `1`, no data source), so a Prometheus or Loki outage doesn't stop it, with `Alerting` on NoData
+    and on error as well. Its own route, first in the list and without `continue`, sends it only to the new contact
+    point **Heartbeat** (a webhook to Home Assistant), never by email: `group_wait` 0s, `group_interval` 1m,
+    `repeat_interval` 5m.
+  - Home Assistant: a trigger-based template sensor, `sensor.grafana_heartbeat`, keeps the time of the last
+    heartbeat (restored after a restart, kept out of the recorder so it doesn't fill the logbook).
+    `binary_sensor.grafana_alerting` (device class problem) turns on after 15 minutes without one. The automation
+    **Grafana watchdog** makes a notification under the bell and pushes "Grafana's alerting is down" to every phone
+    (`notify.notify`, like the alerts), and "Grafana's alerting is back" with the same tag when heartbeats return.
+  - The heartbeat's webhook ID is `GRAFANA_WEBHOOK_ID` plus `-heartbeat`: Grafana's contact point builds the URL
+    with `$__env{GRAFANA_WEBHOOK_ID}-heartbeat`, Home Assistant's deployment the variable
+    `GRAFANA_HEARTBEAT_WEBHOOK_ID` with Kubernetes' `$(GRAFANA_WEBHOOK_ID)-heartbeat`. No new secret, no
+    1Password step: the outage this guards against came from exactly such a step being missed.
+- **Why a heartbeat, not Home Assistant polling `/api/health`:** polling would catch a pod that can't start or keeps
+  crashing, but not a Grafana that runs while its alerting has stopped (rules not evaluating, as on the SQLite
+  nights; its Alertmanager or notifier broken; the webhook ID wrong). The heartbeat takes the alerts' own path:
+  evaluation, Grafana's Alertmanager, the webhook. Chosen by the user from three options; the third, an outside
+  dead-man's switch (healthchecks.io or the like) as a second receiver on Heartbeat, would also cover Home Assistant
+  being down at the same time and the whole house offline. Not done: it needs an account with an outside service.
+- **Timing:** Alertmanager looks every `group_interval` and resends once `repeat_interval` has passed since the last
+  send, so a heartbeat arrives every 5m25s in practice (measured below). 15 minutes is two missed heartbeats
+  plus slack, and longer than a Grafana restart or a node reboot takes. So the warning comes 15 to 16 minutes after
+  the last heartbeat.
+- **Home Assistant restarting:** the problem sensor counts from the heartbeat sensor's `last_changed`, which is the
+  last heartbeat or, after a restart, the moment the restored state came back. So a restart gives Grafana 15 fresh
+  minutes instead of warning about the time Home Assistant itself was away. Without the webhook ID (no 1Password
+  item), or with a sensor that never received one (`unknown`), it warns 15 minutes after the start: rightly, as no
+  alert reaches Home Assistant then either.
+- **Gotchas:**
+  - Grafana accepts a rule whose only query is a math expression (`type: math`, `expression: "1"`): it evaluates
+    as firing, health ok. No data source or `vector(1)` needed.
+  - A variable in a Home Assistant script holding a datetime reaches the next template as text, so the
+    notification's "the last one came at" is worked out in a single template.
+  - Kubernetes leaves `$(VAR)` as written when `VAR` comes from a missing optional secret (checked in a throwaway
+    pod), so without the item the heartbeat ID is literally `$(GRAFANA_WEBHOOK_ID)-heartbeat`.
+  - It shows as firing in Grafana's alert list all the time; that is it working.
+- **What it doesn't see:** Home Assistant down too (the rule "Prometheus can't read Home Assistant" emails, if Grafana
+  is up), Grafana's email side (only the webhook path is tested), the whole house offline. If Grafana comes back while
+  Home Assistant is restarting, the phone keeps the "down" push (the problem sensor starts off, so no "back").
+- **Tested** locally in Docker, both containers on one network, Home Assistant answering under the Service's
+  name:
+  - Grafana 13.3.2-distroless (the cluster's image) with this repository's three alerting files, both data
+    sources pointing nowhere, and `GRAFANA_WEBHOOK_ID` set. Home Assistant 2026.11.2 with this `configuration.yaml`
+    (recorder on SQLite) and the two webhook variables as Kubernetes builds them.
+  - Grafana provisioned everything. Grafana heartbeat was firing with health ok. Its alert went to the receiver
+    Heartbeat only, while the DatasourceErrors of the other rules went to Email, as before.
+  - Heartbeats reached Home Assistant at 15:28:27, 15:33:52, 15:39:17 and 15:44:42Z: every 5m25s. The first came
+    47 s after the rule first fired.
+  - A restart of Home Assistant at 15:32Z restored the heartbeat as 15:28:27 with `last_changed` at the restart,
+    and the problem sensor stayed off.
+  - Grafana stopped at 15:45:02Z. The problem sensor turned on at 16:00:05 (15m23s after the last heartbeat).
+    The automation made the notification "Grafana's alerting is down … The last one came at 15:44 on 29-11" and
+    called `notify.notify` with the tag; the trace finished without errors (no phone in the test, so no push;
+    the test's time zone was UTC, the real one shows local time).
+  - Grafana started again at 16:11:19Z. The heartbeat came at 16:11:40, the sensor went off, and the automation
+    dismissed the notification and sent "Grafana's alerting is back" with the same tag.
+  - Rendered in that Home Assistant: the "None has ever arrived." branch, and a missing sensor giving off.
+    `check_config` passed.
+  - The Kubernetes expansion was checked in a throwaway busybox pod: `$(A)-heartbeat` became `abc123-heartbeat`,
+    and `$(B)-heartbeat` stayed as written with `B` from a missing optional secret.
+  - `GRAFANA_WEBHOOK_ID` is the same in `monitoring` and `home-automation` (compared by hash), so the live IDs
+    match.
+  - `validate.py`'s syntax, Flux build, reference and Grafana checks pass (kubeconform and helm not run here;
+    CI runs them). The test containers, images and pod are deleted.
+  - Not tested: a push to a real phone (the same `notify.notify` call as the alerts, which do arrive), and the
+    live cluster: the merge is that test (see "After the merge").
+- **After the merge:** Home Assistant restarts by itself (content-hashed ConfigMap). Grafana only reads alert
+  provisioning at startup: `kubectl -n monitoring rollout restart deployment grafana`. Then Developer tools →
+  States shows `sensor.grafana_heartbeat` updating every 5 or 6 minutes and `binary_sensor.grafana_alerting`
+  `off`; Grafana's alert list shows Grafana heartbeat firing, and Notification policies the Heartbeat route first.
+  Without that restart Home Assistant warns 15 minutes after its own start, "None has ever arrived".
