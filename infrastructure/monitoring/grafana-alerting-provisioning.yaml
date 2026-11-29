@@ -35,6 +35,30 @@ data:
         group_wait: 1m
         group_interval: 5m
         repeat_interval: 12h
+        routes:
+          # The Kasboek warning (group kasboek below): at 09:00 Amsterdam, once a day while it lasts.
+          # This route only notifies inside kasboek-morning (09:00-10:00, muteTimes below), and Grafana
+          # looks every group_interval (5 minutes), so the first look after nine sends it. The 12-hour
+          # repeat lets a firing alert through once per window: not again within that hour, but again
+          # the next morning. An alert that starts later in the day waits for the next nine o'clock.
+          # Outside the window a notification is dropped, not held, and that includes "resolved": the
+          # balance usually gets back above the line with the 06:00 bank pull, so that message rarely
+          # comes, and Home Assistant's notification for it stays until it's dismissed or the next
+          # warning replaces it. Matched on the rule's title: keep both in step.
+          - receiver: Email
+            object_matchers:
+              - ['alertname', '=', 'Kasboek below the burndown line']
+            active_time_intervals:
+              - kasboek-morning
+            repeat_interval: 12h
+    muteTimes:
+      - orgId: 1
+        name: kasboek-morning
+        time_intervals:
+          - times:
+              - start_time: '09:00'
+                end_time: '10:00'
+            location: Europe/Amsterdam
   rules.yaml: |
     apiVersion: 1
     groups:
@@ -847,3 +871,90 @@ data:
               description: |-
                 {{ with $values.C }}Most frequent line ({{ . }} in the last 3 hours):
                 {{ .Labels.line }}{{ end }}
+      # Kasboek (apps/kasboek): the salary-month burndown on its dashboard, the salary account's
+      # balance against a line that reaches € 0 on the day the next salary is due. This fires while
+      # the balance is below that line; the route for it (policies.yaml) sends it at 09:00, once a day.
+      # Kasboek serves the dashboard's own figures at /metrics (prometheus-release.yaml, job kasboek;
+      # A is the shortfall, the difference turned round). They change when its bank pull runs (06:00
+      # Amsterdam) or something is imported or filed, so by nine the morning's pull is in.
+      # Each query takes the newest value of the past hour, so a Kasboek restart or a node reboot (no
+      # figures for a while) doesn't end the alert and start it again with a second mail. Without a
+      # running salary month Kasboek leaves the figures out: NoData, OK.
+      - orgId: 1
+        name: kasboek
+        folder: Alerts
+        interval: 5m
+        rules:
+          - uid: kasboek-below-burndown-line
+            title: Kasboek below the burndown line
+            condition: F
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 3600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  expr: '-max(last_over_time(kasboek_burndown_difference_euros[1h]))'
+                  instant: true
+              - refId: B
+                relativeTimeRange:
+                  from: 3600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: B
+                  expr: 'max(last_over_time(kasboek_burndown_balance_euros[1h]))'
+                  instant: true
+              - refId: C
+                relativeTimeRange:
+                  from: 3600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: C
+                  expr: 'max(last_over_time(kasboek_burndown_target_euros[1h]))'
+                  instant: true
+              - refId: D
+                relativeTimeRange:
+                  from: 3600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: D
+                  expr: 'max(last_over_time(kasboek_burndown_last_known_age_days[1h]))'
+                  instant: true
+              - refId: E
+                relativeTimeRange:
+                  from: 3600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: E
+                  expr: 'max(last_over_time(kasboek_burndown_days_to_salary[1h]))'
+                  instant: true
+              - refId: F
+                datasourceUid: "__expr__"
+                model:
+                  refId: F
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params:
+                          - 0
+            noDataState: OK
+            execErrState: Error
+            for: 0s
+            labels:
+              namespace: kasboek
+            # D is how old the newest balance is: 0 after the morning pull. From 2 days on the pull
+            # has stopped, and the figures say so. Compare with 0.0 and 1.0, not 0 and 1: the
+            # values are floats, and Go's templates refuse to compare a float with an int.
+            annotations:
+              summary: 'Kasboek: € {{ printf "%.2f" $values.A.Value }} below the line to € 0 on payday'
+              description: |-
+                Balance € {{ printf "%.2f" $values.B.Value }}, line € {{ printf "%.2f" $values.C.Value }}{{ if gt $values.D.Value 1.0 }} (from {{ printf "%.0f" $values.D.Value }} days ago: has Kasboek's bank pull stopped?){{ end }}. {{ if gt $values.E.Value 0.0 }}Next salary in {{ printf "%.0f" $values.E.Value }} {{ if eq $values.E.Value 1.0 }}day{{ else }}days{{ end }}.{{ else }}The next salary is due.{{ end }}
+                https://kasboek.lan.gemberkoekje.nl

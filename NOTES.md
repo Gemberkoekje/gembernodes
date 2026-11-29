@@ -3954,3 +3954,49 @@ and [configuration/grafana-database.yaml](configuration/grafana-database.yaml).
   what it wrote to PostgreSQL in between stays there. The role and database stay too (retain).
 - **Later:** after a few weeks, delete `grafana.db`, `grafana.db.pre-grafana12` and
   `grafana.db.pre-grafana13` from the volume, and `docs/grafana-postgresql-history-export.yaml`.
+
+## 2026-11-29 — kasboek: a warning at 09:00 while below the burndown line
+
+To understand this, read the `kasboek` group at the end of
+[infrastructure/monitoring/grafana-alerting-provisioning.yaml](infrastructure/monitoring/grafana-alerting-provisioning.yaml)
+(its header, and the route and `kasboek-morning` in `policies.yaml`), then [apps/kasboek/README.md](apps/kasboek/README.md), step 4.
+
+- **What:** Grafana warns while Kasboek's balance is below the dashboard's salary-month burndown line (the line to
+  € 0 on the day the next salary is due): by email and through Home Assistant on the phone, like every alert, at
+  09:00 Amsterdam and once a day while it lasts.
+- **How:** Kasboek serves the dashboard's own figures at `/metrics` (Kasboek repo, `Kasboek.WebApp/Metrieken.cs`):
+  the difference, the balance, the target, how old the newest balance is and the days to the next salary, only
+  while a salary month is running. Prometheus reads them every five minutes (job `kasboek`) with a bearer token
+  from a new 1Password item, `kasboek-monitoring` (field `KASBOEK_METRICS_TOKEN`), copied into `kasboek` and
+  `monitoring`. A separate item so `monitoring` never holds `kasboek-secrets` (database password, bank key).
+  Caddy answers `/metrics` on the LAN name with a 404, so only the cluster reaches it.
+- **The rule:** evaluated every 5 minutes; fires when the shortfall (the difference turned round) is above 0.
+  Every query is `last_over_time(…[1h])`, so a Kasboek restart or a kured reboot (no figures for a few minutes)
+  doesn't resolve the alert and fire it again. The figures change when Kasboek's bank pull runs at 06:00.
+- **At 09:00:** a child route (matched on the rule's title) with `active_time_intervals: [kasboek-morning]`, a time
+  interval from 09:00 to 10:00 in `Europe/Amsterdam` (so it follows summer time). Grafana flushes the group every
+  `group_interval` (5 minutes), so the first flush after nine sends it, by 09:05 at the latest. `repeat_interval:
+  12h` sits between the window's hour and the day: once per window, again the next morning. An alert that starts in
+  the afternoon waits for the next morning.
+- **No "resolved" as a rule:** Alertmanager drops a notification outside the route's active time instead of holding
+  it, resolved ones included, and then forgets the resolved alert. The balance usually gets back above the line
+  with the 06:00 pull, so the email and the phone's "Resolved" rarely come; Home Assistant's notification stays until
+  dismissed or replaced by the next warning (same fingerprint).
+- **Why not SQL or Infinity:** the target follows the shape of earlier salary months, worked out in Kasboek's C#
+  from Marten's JSON documents; a query can't repeat that. Prometheus with a token file is what Home Assistant
+  already does, and keeps the history.
+- **Tested:** Kasboek's tests (216, 19 new for `/metrics`), and the endpoint run locally against PostgreSQL 16:
+  401 without or with a wrong token (not redirected to the sign-in page), 200 in Prometheus's text format with
+  it. The format parsed with `prometheus_client`. The rule's summary and description rendered with Go's
+  `text/template` for four cases. `validate.py`'s syntax and Grafana checks pass; its flux, kubeconform and helm
+  steps couldn't run here (CI runs them). Not run: Caddy's matcher, and Grafana itself (the time interval and the
+  route are untested until the first morning).
+- **Gotcha:** in the annotations, compare `$values.X.Value` with `0.0` and `1.0`: it is a float, and Go's
+  templates refuse to compare a float with an int.
+- **Before the merge:** the 1Password item `kasboek-monitoring` with `KASBOEK_METRICS_TOKEN` (`openssl rand -hex 32`).
+- **The image, in the same change:** `09210c89` → `9d48d737`, the merge of Gemberkoekje/Kasboek#4 (`/metrics`).
+- **After the merge:** the pod restarts once (Recreate) on the new image; `/metrics` answers 404 until the item
+  `kasboek-monitoring` exists and the pod has started after it. Grafana's Alerting → Notification policies shows
+  the route with `kasboek-morning` (if Grafana doesn't start, provisioning failed: check its log). Then: the
+  `kasboek` target is up in Prometheus, `kasboek_burndown_difference_euros` in Grafana's Explore matches the
+  dashboard's "€ x boven/onder de lijn", and `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
