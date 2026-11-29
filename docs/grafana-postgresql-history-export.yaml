@@ -1,0 +1,164 @@
+# One-off, for the move of Grafana's database from SQLite to PostgreSQL (NOTES.md, 2026-11-29;
+# docs/grafana-postgresql-migration.md has the steps). Not applied by Flux: docs/ isn't.
+#
+# A pod that reads the old grafana.db on the NFS volume (read-only) and prints SQL that copies
+# Grafana's alert history (the `annotation` rows of every alert rule, with their tags) into the new
+# PostgreSQL database. Pipe its output into psql on the PostgreSQL pod:
+#
+#   kubectl apply -f docs/grafana-postgresql-history-export.yaml
+#   kubectl -n monitoring wait --for=condition=Ready pod/grafana-history-export
+#   kubectl -n monitoring exec grafana-history-export -- python /scripts/export.py /grafana/grafana.db \
+#     | kubectl -n postgresql exec -i postgres-1 -c postgres -- psql -U postgres -d grafana -q
+#   kubectl delete -f docs/grafana-postgresql-history-export.yaml
+#
+# Run it only once Grafana runs on PostgreSQL: the rules must exist there (the SQL looks each one
+# up by uid, because the new database numbers them afresh), and nothing may still write
+# grafana.db. The SQL runs in one transaction and refuses to run twice.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-history-export
+  namespace: monitoring
+data:
+  export.py: |
+    """export.py <grafana.db>: print SQL that copies Grafana's alert history into PostgreSQL.
+
+    The history is the annotation table: one row per state change of an alert instance, keyed by
+    the rule's numeric id. PostgreSQL gets each row with the id of the rule with the same uid there,
+    and with the id that dashboard has there. Rows of rules that no longer exist are left out.
+    """
+    import csv
+    import os
+    import sqlite3
+    import sys
+    import textwrap
+
+    path = sys.argv[1]
+    journal = path + "-journal"
+    if os.path.exists(journal) and os.path.getsize(journal) > 0:
+        sys.exit(f"{journal} exists: Grafana stopped in the middle of a write. Stop here.")
+    # immutable: no locks on the (read-only) NFS mount; nothing writes the file any more.
+    db = sqlite3.connect(f"file:{path}?immutable=1", uri=True)
+    check = db.execute("PRAGMA quick_check").fetchone()[0]
+    if check != "ok":
+        sys.exit(f"quick_check says {check!r}")
+
+    # (column, PostgreSQL type) of what is copied as it is.
+    COLUMNS = [
+        ("org_id", "bigint"), ("user_id", "bigint"), ("dashboard_uid", "text"),
+        ("panel_id", "bigint"), ("category_id", "bigint"), ("type", "text"), ("title", "text"),
+        ("text", "text"), ("metric", "text"), ("prev_state", "text"), ("new_state", "text"),
+        ("data", "text"), ("epoch", "bigint"), ("region_id", "bigint"), ("tags", "text"),
+        ("created", "bigint"), ("updated", "bigint"), ("epoch_end", "bigint"),
+    ]
+    names = ", ".join(c for c, _ in COLUMNS)
+    rows = db.execute(
+        f"SELECT a.id, r.uid, {', '.join('a.' + c for c, _ in COLUMNS)} "
+        "FROM annotation a LEFT JOIN alert_rule r ON r.id = a.alert_id "
+        "WHERE a.alert_id = 0 OR r.uid IS NOT NULL ORDER BY a.id"
+    ).fetchall()
+    skipped = db.execute(
+        "SELECT count(*) FROM annotation a LEFT JOIN alert_rule r ON r.id = a.alert_id "
+        "WHERE a.alert_id != 0 AND r.uid IS NULL"
+    ).fetchone()[0]
+    tags = db.execute(
+        "SELECT at.annotation_id, t.key, t.value FROM annotation_tag at "
+        "JOIN tag t ON t.id = at.tag_id JOIN annotation a ON a.id = at.annotation_id ORDER BY at.id"
+    ).fetchall()
+    print(f"{len(rows)} annotations, {len(tags)} tags; {skipped} of deleted rules left out",
+          file=sys.stderr)
+
+    out = sys.stdout
+    # QUOTE_NOTNULL: None is written bare (NULL to COPY), "" quoted (an empty string).
+    writer = csv.writer(out, quoting=csv.QUOTE_NOTNULL, lineterminator="\n")
+    out.write("\\set ON_ERROR_STOP on\nSET client_encoding = 'UTF8';\nBEGIN;\n")
+    out.write(
+        "CREATE TEMP TABLE old_annotation (old_id bigint, rule_uid text, "
+        + ", ".join(f"{c} {t}" for c, t in COLUMNS)
+        + ") ON COMMIT DROP;\nCOPY old_annotation FROM STDIN WITH (FORMAT csv);\n"
+    )
+    writer.writerows(rows)
+    out.write("\\.\n")
+    out.write(
+        "CREATE TEMP TABLE old_annotation_tag (old_annotation_id bigint, key text, value text) "
+        "ON COMMIT DROP;\nCOPY old_annotation_tag FROM STDIN WITH (FORMAT csv);\n"
+    )
+    writer.writerows(tags)
+    out.write("\\.\n")
+    out.write(textwrap.dedent(f"""
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM annotation WHERE epoch <= (SELECT max(epoch) FROM old_annotation)) THEN
+        RAISE EXCEPTION 'annotation already has rows from before the move: imported already?';
+      END IF;
+      IF EXISTS (SELECT 1 FROM old_annotation o WHERE o.rule_uid IS NOT NULL AND NOT EXISTS
+                 (SELECT 1 FROM alert_rule r WHERE r.uid = o.rule_uid AND r.org_id = o.org_id)) THEN
+        RAISE EXCEPTION 'alert rules missing in PostgreSQL: start Grafana on it first';
+      END IF;
+    END $$;
+    ALTER TABLE old_annotation ADD new_id bigint, ADD alert_id bigint NOT NULL DEFAULT 0,
+      ADD dashboard_id bigint NOT NULL DEFAULT 0;
+    UPDATE old_annotation SET new_id = nextval(pg_get_serial_sequence('annotation', 'id'));
+    UPDATE old_annotation o SET alert_id = r.id
+      FROM alert_rule r WHERE r.uid = o.rule_uid AND r.org_id = o.org_id;
+    -- Grafana 13 keeps dashboards in unified storage, with their numeric id as a label.
+    UPDATE old_annotation o
+      SET dashboard_id = (d.value::json -> 'metadata' -> 'labels' ->> 'grafana.app/deprecatedInternalID')::bigint
+      FROM resource d
+      WHERE d."group" = 'dashboard.grafana.app' AND d.resource = 'dashboards' AND d.name = o.dashboard_uid;
+    INSERT INTO annotation (id, alert_id, dashboard_id, {names})
+      SELECT new_id, alert_id, dashboard_id, {names} FROM old_annotation ORDER BY old_id;
+    INSERT INTO tag (key, value)
+      SELECT DISTINCT t.key, t.value FROM old_annotation_tag t
+      WHERE NOT EXISTS (SELECT 1 FROM tag WHERE tag.key = t.key AND tag.value = t.value);
+    INSERT INTO annotation_tag (annotation_id, tag_id)
+      SELECT o.new_id, tag.id FROM old_annotation_tag t
+      JOIN old_annotation o ON o.old_id = t.old_annotation_id
+      JOIN tag ON tag.key = t.key AND tag.value = t.value;
+    SELECT count(*) AS annotations_copied FROM old_annotation;
+    COMMIT;
+    """))
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: grafana-history-export
+  namespace: monitoring
+spec:
+  restartPolicy: Never
+  enableServiceLinks: false
+  securityContext:
+    runAsUser: 472
+    runAsGroup: 472
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: export
+      image: python:3.15.2-alpine3.24
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: grafana
+          mountPath: /grafana
+          readOnly: true
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+  volumes:
+    - name: grafana
+      persistentVolumeClaim:
+        claimName: grafana-qnap
+        readOnly: true
+    - name: scripts
+      configMap:
+        name: grafana-history-export

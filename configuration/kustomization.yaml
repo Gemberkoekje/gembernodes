@@ -6,3 +6,4 @@ resources:
   - certissuer-gateway.yaml
   - traefik-hsts.yaml
   - postgresql-cluster.yaml
+  - grafana-database.yaml

@@ -3429,15 +3429,541 @@ To understand this, read [ingress/klaverjas-route.yaml](ingress/klaverjas-route.
   minute or two), and `curl -sI https://klaverjas.gemberkoekje.nl/beheer` shows `location:
   https://samenspelers.gemberkoekje.nl/beheer`.
 
-## 2026-11-25 — kasboek: a daily warning below the burndown line
+## 2026-11-26 — klaverjas: Dad's second feedback (image bump)
+
+- **The image:** `32684dcf` → `de0a3120`, the merge of projects#286. The slips keep the address on one line; the card
+  list ("Wie krijgt een kaartje?") follows today's players (it showed 19 of 20 members after a member became a
+  substitute), and lists the substitutes unticked, with the same card as a member when ticked.
+- **After the merge:** the pod rolls (the old one stops first); `curl -s https://samenspelers.gemberkoekje.nl/healthz`
+  says ok. Nothing else changes: no new settings, no schema step beyond Marten's own.
+
+## 2026-11-26 — klaverjas: phone numbers in Dad's player list (image bump)
+
+- **The image:** `de0a3120` → `48ab8d06`, the merge of projects#288. Dad's Spelers page (`/beheer/spelers`) shows each
+  player's phone number next to the name, as a link that calls when tapped on a phone. Only Dad's pages show it.
+- **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
+
+## 2026-11-27 — kris: a photography-site mock on kris.gemberkoekje.nl
+
+To understand this, read [apps/kris/deployment.yaml](apps/kris/deployment.yaml) (its header),
+[apps/kris/kustomization.yaml](apps/kris/kustomization.yaml) and the [Caddyfile](apps/kris/Caddyfile),
+then [ingress/kris-route.yaml](ingress/kris-route.yaml).
+
+- **Why:** a clickable mock of a portfolio site for Kristoffer Zegers' photographs, in the look of the
+  Guggenheim's site plus what he liked in his own AI draft (matted print, gallery caption, filmstrip).
+  Dutch. Public, like the other mocks: `kris.gemberkoekje.nl` and `gemberkoekje.nl/kris`. Its source is
+  `Kris/mock/` in Gemberkoekje/projects; `apps/kris/index.html` and `apps/kris/img/` are copies.
+- **No real photos:** every picture is a generated grey stand-in. Kristoffer's own photos stay out of Git
+  (this repo is public) and off the site until he agrees. The titles, texts and exhibitions in the mock are
+  invented examples, and its top bar says so; `noindex` in the page and as an `X-Robots-Tag` header, since
+  the texts sit under a real person's name.
+- **How:** set up like geneaducatie (Caddy, the same image and probes, the `/kris` prefix stripped in the
+  Caddyfile), with one difference: the sixteen JPEGs are about 1.4 MB, and a ConfigMap holds at most 1 MiB.
+  So `configMapGenerator` makes three: `kris-site` (page and Caddyfile, 56 KB), `kris-img-a` and
+  `kris-img-b` (eight pictures each, about 685 KB, as `binaryData`). The pictures are one projected volume
+  on `/img`, beside the page on `/srv` (a ConfigMap volume can't hold another volume's mount point), and the
+  Caddyfile serves `/img/*` from there under both hostnames. Hashed names, so a change rolls the pod. If the
+  site ever gets his full-size photos, they outgrow this: an image of its own, or an NFS volume as ltr-hud.
+- **New listener:** `https-kris` on the public Gateway, and `kris` in `https-gemberkoekje-nl`'s
+  allowedRoutes. cert-manager issues `kris-tls` by itself; the name already resolves (the wildcard).
+- **Checked:** `scripts/validate.py` with the CI's flux, kubeconform and helm versions: 0 errors, 0
+  warnings. The built ConfigMaps' sizes as above. Caddy 2.11.9 run locally on the built Caddyfile and
+  ConfigMap contents: `/` and `/kris/` serve the page, `/kris` redirects (308) to `/kris/`,
+  `/img/...` and `/kris/img/...` serve the JPEGs, `/Caddyfile` is a 404, and both headers are set; a
+  headless browser on `/kris/` loaded every picture of the Index screen without a 404 or script error.
+- **After the merge:** `https://kris.gemberkoekje.nl` and `https://gemberkoekje.nl/kris` show the mock (the
+  certificate can take a minute or two), and `curl -I` shows `X-Robots-Tag: noindex, nofollow`.
+
+## 2026-11-27 — monitoring: Kubernetes status in Grafana (pods, workloads, events), and why Flux isn't ready
+
+To understand this, read [dashboards/kubernetes-status-dashboard.json](infrastructure/monitoring/dashboards/kubernetes-status-dashboard.json)
+(each panel's description), the end of the Alloy config in
+[alloy-release.yaml](infrastructure/monitoring/alloy-release.yaml), and the `kube-state-metrics` block of
+[prometheus-release.yaml](infrastructure/monitoring/prometheus-release.yaml).
+
+- **Why:** to check the cluster from a phone, away from home (Grafana over Tailscale at
+  `http://192.168.1.231/grafana`), without Lens or kubectl. Prompted by the kris deploy (2026-11-27,
+  above): the Gateway listener and its certificate came up, but the routes didn't, and nothing outside the
+  cluster could say why.
+- **New dashboard "Kubernetes status"** (`k8s-status`, folder Gembercluster): counters (pods not ready,
+  containers stuck in CrashLoopBackOff/ImagePullBackOff/..., workloads short of pods, restarts and Warning
+  events in the last hour, Flux objects not ready); a Workloads table (every Deployment, StatefulSet and
+  DaemonSet, pods wanted against ready); a Pods table (phase, containers not ready, restarts, why a container
+  waits, node, age; finished Job pods left out); the Kubernetes events; and the pod logs. A namespace picker
+  for all of it, a pod picker and a search box for the logs. All from kube-state-metrics and Loki, which were
+  already there; the dashboards tagged `kubernetes` link to each other.
+- **Kubernetes events into Loki:** `loki.source.kubernetes_events` in Alloy, plus RBAC to list and watch
+  core/v1 Events. Alloy is a DaemonSet, and every pod would collect every event, so Alloy now runs clustered
+  (`alloy.clustering.enabled`, the chart's headless Service `alloy-cluster`) and the component's
+  `clustering` block, with no namespace list, makes exactly one pod watch all namespaces (the hash of the
+  single key "" picks it). Log tailing doesn't use clustering: each pod still reads its own node's files.
+  When the watching pod changes, the new one may resend up to an hour of events (Kubernetes keeps them an
+  hour), so a few can show twice.
+- **Their labels:** `job="kubernetes-events"`, `instance` (the component ID, the same on every pod) and the
+  involved object's namespace, **renamed to `object_namespace`** with `loki.relabel`: the "Error logs
+  detected" and SpaceTraders alerts, and the log dashboards, select pod logs by `namespace`, and an event
+  message containing "error" must not mail. Lines are logfmt, in this order (Alloy's `parseEvent`):
+  name, kind, action, objectAPIversion, objectRV, eventRV, reportinginstance, reportingcontroller,
+  sourcecomponent, sourcehost, reason, type, count, msg (quoted). Read them with `| logfmt`.
+- **Flux's reason and message:** `gotk_resource_info` now also carries the Ready condition's `reason` and
+  `message`, and the Flux dashboard's "not ready" table shows them: the apply error, or which dependency
+  isn't ready. The "Flux resource not ready" alert groups by kind, namespace and name, so the new labels
+  don't split it. A new message makes a new series (one per change), which is little.
+- **Checked:** `scripts/validate.py` with the CI's tool versions: 0 errors, 0 warnings (10 dashboards).
+  `alloy validate` (v1.22.0, the chart 1.16.0 app) on the new config at stability generally-available; the
+  chart rendered with these values has `--cluster.enabled=true`, `--cluster.join-addresses=alloy-cluster` and
+  `events` in its ClusterRole. Every PromQL query of the dashboard ran on Prometheus 3.5 against synthetic
+  kube-state-metrics series (a pod in ImagePullBackOff, a healthy pod, a finished Job pod, the three workload
+  kinds, a not-ready Kustomization): each counter and table gave the expected rows. The events panel's LogQL
+  ran in logcli 3.5.3 (stdin mode) on lines in Alloy's format: logfmt reads the quoted msg, and the
+  type filter, search and line format work. The "Warning events" counter (a metric query) only had a
+  syntax read: logcli's stdin mode can't run metric queries.
+- **After the merge:** no restarts needed. kube-state-metrics and the Alloy pods roll by themselves (their
+  arguments change); dashboards reload. The Warning-events counter and the events panel fill from the
+  merge on: events from before it aren't collected. Check: the "Kubernetes status" dashboard shows every
+  namespace's pods, and its events panel shows lines within a few minutes (any rollout makes some).
+
+## 2026-11-27 — kris: the pictures as WebP, because Flux leaves JPEGs out
+
+- **The failure:** after #282 the Kustomization `apps` stayed `BuildFailed` (seen on the new Flux dashboard's
+  reason column), so `ingress` stayed `DependencyNotReady` on the old revision: kris.gemberkoekje.nl had its
+  listener and certificate (`infrastructure` applied) but no routes (404). Nothing else in `apps` changed
+  meanwhile, but nothing else in `apps` was applied either, until this fix.
+- **Root cause:** Flux's source-controller leaves files out of the artifact it builds from Git, by default:
+  `.jpg`, `.jpeg`, `.gif`, `.png`, `.wmv`, `.flv`, `.tar.gz`, `.zip`, plus the Git and CI files (the
+  GitRepository docs, "Default exclusions"). The sixteen `apps/kris/img/*.jpg` never reached
+  kustomize-controller, and `configMapGenerator` stopped on the missing files. `flux build` on a checkout
+  doesn't apply those exclusions, which is why `scripts/validate.py` and the check in #282 passed.
+- **Fix:** the stand-ins are WebP now (`*.webp` isn't excluded), regenerated by `Kris/tools/stand_ins.py` in
+  projects. WebP is also smaller: 0.62 MB for all sixteen instead of 1.37 MB, so one ConfigMap `kris-img`
+  replaces `kris-img-a` and `kris-img-b`, mounted as a plain ConfigMap volume on `/img`. A `.sourceignore`
+  with `!*.jpg` might also have worked (its patterns "may overrule default exclusions"), but the docs don't
+  say a negation re-includes a default-excluded file, and WebP needs no such rule.
+- **For next time:** binary files a `configMapGenerator` reads must not be JPEG, PNG, GIF or ZIP. To see the
+  repo as Flux does, copy it (`git archive`), delete the default-excluded files and run `flux build` there.
+  That is how this one was reproduced: on main the build fails with `loading KV pairs: file sources:
+  [img/stand-in-01.jpg ...]`, on this branch it passes.
+- **Checked:** that `flux build` on the copy without excluded files, for main (fails as in the cluster) and
+  for this branch (passes: `kris-site` 56 KB, `kris-img` 16 keys, 621 KB). `scripts/validate.py`: 0 errors,
+  0 warnings. Caddy 2.11.9 on the built Caddyfile and ConfigMaps serves `/kris/img/*.webp` and
+  `/img/*.webp` as `image/webp`; a headless browser on `/kris/` loaded every picture without an error.
+- **After the merge:** `apps` builds and applies (the kris pod, plus anything else queued behind it), then
+  `ingress` applies the kris routes. `https://kris.gemberkoekje.nl` and `https://gemberkoekje.nl/kris` show
+  the mock.
+
+## 2026-11-27 — kris: a site for all his pictures, not a gallery
+
+- **Why:** Kristoffer's own request, which the first mock hadn't seen: "een website met al mijn (AI en
+  gewone) fotos". The prints, editions, exhibitions, wall labels and newsletter were too much.
+- **What changes here:** only the copies from `Kris/mock/` in projects: `apps/kris/index.html` (the new mock:
+  menu Alles · Foto's · AI · Albums · Over; every AI image labelled AI) and the sixteen stand-ins (the AI
+  album's are coloured now, 0.46 MB in all). Same files, names and ConfigMaps as before; the hashes change,
+  so the pod rolls.
+- **Checked:** `flux build kustomization apps` on a copy of the branch without Flux's default-excluded files
+  (as source-controller sees it): passes, `kris-img` 16 keys. `scripts/validate.py`: 0 errors, 0 warnings.
+- **After the merge:** `https://kris.gemberkoekje.nl` shows the new mock (Caddy sends `no-cache`, so a reload
+  is enough).
+
+## 2026-11-28 — kris: elements of the Louvre's exhibition pages in the mock
+
+- **What changes here:** only `apps/kris/index.html`, the copy of `Kris/mock/index.html` in projects (same
+  ConfigMaps; the hash changes, so the pod rolls). Kristoffer sent the Louvre's exhibition page as another
+  layout; the mock mixes in its serif capitals for the names of works (Marcellus, loaded with Archivo from
+  Google Fonts, as in the rest of this preview), the AI label as a white pill, section headings with a
+  hairline, and cards with the name under or over the picture. The real site (PHP, on his own hosting) has
+  the same in `Kris/site/`.
+- **Checked:** `flux build kustomization apps` on a copy without Flux's default-excluded files, and
+  `scripts/validate.py`.
+
+## 2026-11-28 — Chaptarr: memory limit 1Gi → 2Gi
+
+To understand this, read the `resources` block of the `chaptarr` container in
+[apps/zeef/chaptarr.yaml](apps/zeef/chaptarr.yaml).
+
+- **What went wrong:** the container was OOM-killed at its 1Gi limit at 14:56:13Z (exit 137,
+  `OOMKilled` in the container's `lastState`), after three days up, in the middle of an RSS sync (the
+  last log line is "Processing 1052 releases"). It started again by itself.
+- **Why:** since the bump to 0.9.1000 (43f7983, running since 2026-11-25 10:30Z) an RSS sync costs far
+  more memory. Prometheus (`container_memory_working_set_bytes`, 15:08–16:13Z after the restart):
+  between syncs the container sits at 220–300 MiB; every 15 minutes, while the sync processes about
+  1,050 releases, it jumps to 890–975 MiB. On 0.9.965 the hourly peak was 300–400 MiB (one 950 MiB
+  peak around midnight UTC on 11-24/25, then 450–540 MiB). The killed container's hourly peaks rose
+  from about 820 MiB on its first day to 990 MiB on its last.
+- **The change:** the limit goes to 2Gi, so a sync has room. The request stays 384Mi, as it idles
+  around 250 MiB. .NET's default heap limit in a container is 75% of the limit, so about 1.5 GiB now.
+  gembernode-03, where the pod runs, was at 71% memory (5.6 of 7.7 GiB); a peak lasts minutes.
+- **Not changed:** the peaks themselves. Fewer releases per sync (fewer or narrower indexers in
+  Chaptarr) would make them smaller.
+- **Found while looking, not fixed here: qBittorrent lost its settings on 2026-11-22.** Its pod
+  started at 02:01Z that night (and was killed twice more by 02:08Z, exit 137), and
+  `/config/qBittorrent/qBittorrent.conf` was rewritten at 02:01Z as a fresh 117-byte file: random
+  ports and nothing else. The torrents (`BT_backup`, 520 files) and `categories.json` survived.
+  - No WebUI settings means no API key: since then Sonarr, Radarr and Chaptarr get a plain 403
+    `Forbidden` on every call to qBittorrent (see 2026-11-11 evening), so none of them sees its
+    queue. Chaptarr's log: "Failed polls for 272170s".
+  - The default save path fell back to the image's `/config/Downloads`, and qBittorrent moved the
+    torrents of each category there, from the multimedia share onto the `qbittorrent-config` volume
+    (both NFS on the NAS, so a copy, not a rename; the hardlinks to the library are gone). Moved so
+    far: `sonarr` 617 GB, `radarr` 73 GB, `chaptarr` 2.8 GB, `chaptarr mam` 1.2 GB.
+- **To check after the merge:** the pod restarts once (Recreate), the limit reads 2Gi, and over the
+  next days the restart count stays at 0.
+
+## 2026-11-28 — qBittorrent: the config reset of 11-22 undone, and why it happened
+
+To understand this, read the header of [apps/zeef/qbittorrent.yaml](apps/zeef/qbittorrent.yaml), then
+[apps/zeef/qbittorrent-config-backup.yaml](apps/zeef/qbittorrent-config-backup.yaml) and "Restoring
+qBittorrent's config" in [apps/zeef/README.md](apps/zeef/README.md). The entry above has what was found
+first.
+
+- **What the reset did,** besides the 403s and the moves described above:
+  - The moves (692 GB, 259 torrents; `BT_backup` has two files per torrent) went onto the NAS volume
+    that holds every PVC and PostgreSQL (1 TB, 72% full afterwards). The Multimedia share is a
+    different volume (3.1 TB). The NAS's daily snapshots since 11-23 hold that data too.
+  - With no queueing and no seeding limit, all 259 torrents seeded at once, on memory-mapped disk
+    I/O over NFS: 4.75 TB read from the NAS in six days, 17 MB/s on 11-28 for 8 MB/s of upload, and
+    the NAS was noticeably slow that day.
+  - The startup probe (3 minutes) killed the new pod twice while it loaded the torrents and started
+    the moves. Four torrents lost their data in the interrupted moves; the library has those episodes.
+- **Why it happened** (Loki: kured's log and both pods' stdout):
+  - 02:00:57Z: kured drained gembernode-01 for a reboot and evicted `qbittorrent-…-782cm`. The
+    ReplicaSet started the replacement (`…-dmbsp`, on gembernode-03) at once: a Deployment's
+    `Recreate` only holds during a rollout, not for an evicted pod.
+  - 02:01:02: the old qBittorrent got SIGTERM and began saving resume data and its config. It saves
+    the config by writing `qBittorrent_new.conf`, deleting `qBittorrent.conf`, then renaming.
+  - 02:01:05: the new pod's init tripped over one of the old one's temporary resume files as it
+    disappeared (`find: '…/BT_backup/a5fa…fastresume.ZeIeho': No such file or directory`). 02:01:11:
+    the init found no `qBittorrent.conf`. 02:01:14: the new qBittorrent started without settings
+    and wrote its defaults at 02:01:22.
+- **Restored** from the QNAP's snapshot `GMT+01_2026-11-22_0100` (Storage & Snapshots, DataVol1,
+  daily at 01:00) with File Station's Restore, which kept the owner. qBittorrent was stopped first
+  (scaled to 0, with the Deployment annotated `kustomize.toolkit.fluxcd.io/reconcile=disabled` so
+  Flux would leave it at 0; the annotation goes with the Deployment below). The file brought back the
+  password, the API key the apps still had (nothing to paste), the save paths, queueing (30 active),
+  the 7-day seeding limit and the speed limits. Started at 16:41Z: the apps' 403s stopped and
+  Cleanuparr reported the client healthy. Start to WebUI took 11 seconds.
+- **The restored file differs from the 2026-11-11 entries:**
+  - No ratio limit (`GlobalMaxRatio=-1`), only `GlobalMaxSeedingMinutes=10080`.
+  - No `Session\DiskIOType`, so it had run on mmap since the downgrade. Added
+    `Session\DiskIOType=SimplePreadPwrite` to the file before starting (the enum's name, from 5.2.4's
+    `session.h`; in the WebUI: Advanced → Disk IO type, "Simple pread/pwrite"). That avoided a restart
+    in the middle of the moves. The file as restored is kept as
+    `qBittorrent.conf.restored-from-snapshot-2026-11-22`.
+  - `FileLogger\Path=logs`, a relative path, with which 5.2.4 writes no log file: the log stops at
+    2026-11-11 20:38 (5.3.0's last exit) and only resumes while the reset config was in use. Set an
+    absolute path (`/config/qBittorrent/logs`) in Options → Behavior.
+- **The 692 GB go back:** with the default save path on `/data` again, qBittorrent moves every
+  torrent to `/data/@Downloads/complete/<category>`, at about 30 MB/s, about 6 hours. They stay
+  separate copies of the library files (no hardlinks), and Sonarr and Radarr remove most of them once
+  they pass 7 days of seeding. DataVol1 gets the space back once the snapshots of 11-23 to 11-28
+  expire.
+- **Prevention, in this change:**
+  - **qBittorrent is a StatefulSet.** Its controller creates the new pod only once the old one is
+    gone, evictions included. The price: a pod on a node that dies (rather than being drained) stays
+    there until the node returns or the pod is deleted with `--force`.
+  - **`terminationGracePeriodSeconds: 120`.** Stopping it at 16:29Z on 11-28, with the NAS busy, the
+    kubelet killed it after 30 seconds: the log ends at "termination initiated", with no "ready to
+    exit". That time the config was untouched.
+  - **The startup probe allows 10 minutes** instead of 3.
+  - **A nightly copy** of `qBittorrent.conf` and `categories.json` (03:40, on the `sqlite-backups`
+    volume in `qbittorrent/<UTC time>/`, newest 30). The job refuses a config without a WebUI
+    password, an API key or a default save path on `/data`, and fails. "Backup is stale" then reports
+    it within 26 hours, and the good copies stay.
+  - An alert for the apps losing qBittorrent is a separate change (alerts for Zeef download
+    failures).
+- **Not changed:** the other Zeef apps with their config on NFS (Sonarr, Radarr, Prowlarr, Bazarr,
+  Cleanuparr, Seerr, AudioBookRequest) are Deployments with `Recreate` too, so a drain can overlap them
+  in the same way. Their databases are in PostgreSQL; the files at risk are things like `config.xml`.
+- **Tested before the merge:**
+  - The backup script, from the ConfigMap, in the same image as user 1000:100: the live config was
+    copied (with `KEEP=2`, two of three copies stayed); the 117-byte reset config failed, missing all
+    three; a copy of the live config with the save path under `/config` failed.
+  - `flux build` of `apps` and `infrastructure`; a server-side dry run of the StatefulSet, the two
+    Services, the ConfigMap and the CronJob; the alert rule parses from the generated ConfigMap.
+    `validate.py` didn't run locally (no kubeconform); CI runs it.
+- **The merge, only after the moves are done** (`/config/Downloads/*` empty): stopping qBittorrent
+  in the middle of a move is what cost four torrents their data on 11-22.
+  1. `kubectl -n zeef scale deploy/qbittorrent --replicas=0` (the annotation keeps Flux from scaling
+     it back), and wait until its pod is gone. Without this, the StatefulSet's pod and the
+     Deployment's would overlap, which is the race above.
+  2. Merge. Flux creates the StatefulSet (pod `qbittorrent-0`) and prunes the Deployment. If the
+     Deployment is still there, `kubectl -n zeef delete deploy/qbittorrent`.
+  3. `kubectl -n zeef create job --from=cronjob/qbittorrent-config-backup qbittorrent-config-backup-first`:
+     its log says what it copied, and the stale-backup alert covers it from then on.
+  4. Restart Grafana, so it loads the changed alert rule.
+  5. Later: remove the empty folders in `/config/Downloads` and the `.restored-from-snapshot` copy.
+- **The moves back took longer:** about 23 MB/s on average (692 GB at 16:41Z, 75 GB left at
+  00:02Z), so about 8 hours, not 6.
+- **One torrent was never moved back:** `House.of.the.Dragon.S02E08…`, stopped since 11-21 when it
+  reached its seeding goal. Its `.fastresume` was last written on 11-21 and still had
+  `save_path /data/@Downloads/complete/sonarr`, so qBittorrent took the file to be there already,
+  while it sat in `/config/Downloads/sonarr`. Why the move of 11-22 didn't update it is unclear.
+  Moved by hand (`s6-setuidgid abc mv …`); the library has its own copy. To find one like it: once
+  the folder sizes stop shrinking, `find /config/Downloads -type f`, then
+  `grep -l '<file name>' /config/qBittorrent/BT_backup/*` for its torrent.
+- **The QNAP's own 80% warning** (11-29, about 00:00Z) was about a storage pool, while the shares
+  stood at 11% (gembernodes-pvcs) and 47% (Multimedia). Most likely the snapshots from 11-23 on,
+  which still hold the torrents the moves deleted (not checked in Storage & Snapshots). Grafana's
+  rule can't see this: it reads what the shares report, at 85%. Deleting the snapshots of 11-23 to
+  11-29 gives the space back; the one of 11-22 01:00 is from before the reset and holds none of it.
+- **After the merge (2026-11-29):**
+  - 09:12Z: `qBittorrent.conf` and `categories.json` copied aside
+    (`*.before-statefulset-2026-11-29`), then the Deployment scaled to 0. The pod exited in 8
+    seconds; the config still passed the backup job's three checks (qBittorrent only added
+    `Cookies=@Invalid()` on exit).
+  - Merged at 09:13Z; `flux reconcile kustomization apps --with-source`. 09:15Z: `qbittorrent-0`
+    ready 21 seconds after it started, on the same config. Flux left the Deployment (it still carried
+    `reconcile=disabled`); deleted by hand.
+  - The first backup job copied both files to `qbittorrent/20261129-091553`. Grafana, restarted
+    with `rollout restart` at 09:16Z, provisioned its alerting without errors.
+  - Chaptarr: "responded after 270.0s of failed polls", for both clients. No qBittorrent errors in
+    Sonarr, Radarr or Cleanuparr since. The 3½ minutes down were too short for "Zeef app can't
+    reach its download client" (30 minutes).
+  - Still to do: the empty folders in `/config/Downloads`, the `.restored-from-snapshot` and
+    `.before-statefulset` copies, the log path in the WebUI, and the snapshots on the QNAP.
+
+## 2026-11-28 — Alerts for a Zeef app losing its download client, and for the NAS share filling
+
+To understand this, read the `zeef` group at the end of
+[infrastructure/monitoring/grafana-alerting-provisioning.yaml](infrastructure/monitoring/grafana-alerting-provisioning.yaml),
+then the two rules after "Node disk filling up" in the same file, with their comments.
+
+- **Why.** qBittorrent lost its settings in gembernode-01's reboot at 2026-11-22 02:02Z (see the
+  entry above). For six days Sonarr, Radarr, Chaptarr and Cleanuparr got a 403 on every call to it,
+  and it copied about 745 GB of torrents onto the `gembernodes-pvcs` share, where PostgreSQL and the
+  backups live (`qbittorrent-config` 41 → 786 GB between 04:00 and 16:00Z). Nothing mailed:
+  - its two kills after the reboot were `Error` (exit 137), not `OOMKilled`, and it never sat in
+    CrashLoopBackOff, so the container rules stayed quiet (rightly: restarts after a reboot are normal);
+  - the error-log rule doesn't watch `zeef`, and can't: the apps log "error" all day when healthy
+    (lines a day: Prowlarr ~370, Radarr 30–100, Chaptarr 40–155, Sonarr 8–90);
+  - no rule read `kubelet_volume_stats_*`; only the nodes' root disks were watched.
+- **Zeef app can't reach its download client** (`zeef-download-client-unreachable`, a new group
+  `zeef`, every 5 minutes, Loki). One alert per container.
+  - **The lines are the failed polls:** Servarr's `DownloadMonitoringService: Unable to retrieve
+    queue and history items from <client>`, whatever the cause (403, refused connection, timeout),
+    and Cleanuparr's `Download client <id> (qBittorrent) is unhealthy`.
+  - **A is how long it has been failing:** the time from the first failed poll in the last 3 hours
+    to the last one, via `label_format ts={{ __timestamp__ | unixEpoch }} | unwrap ts`, max minus min.
+    It fires above 30 minutes, with `for: 5m`. A count per window doesn't work: after a few failures
+    Servarr backs off to one poll an hour (61 minutes apart; one gap of 92), and a restart of
+    qBittorrent or a node makes a burst of a few minutes.
+  - **B** counts the failed polls for the summary. **C** quotes the most frequent of them and of the
+    lines that say why (qBittorrent's 403s, `DownloadClient*Exception`), with Cleanuparr's timestamp
+    cut off. C matches every line A does, so it can't come back empty while A has a result (that
+    makes the rule NoData, and NoData is OK here). On 11-22 it quoted
+    `HttpClient: HTTP Error - Res: HTTP/1.1 [GET] http://qbittorrent.zeef.svc.cluster.local:8080/api/v2/app/webapiVersion: 403.Forbidden`.
+  - `keepFiringFor: 30m` covers a failure that comes and goes. The alert ends about three hours
+    after the last failed poll (2.5 hours for the window, then keepFiringFor).
+- **NAS share filling up** (`nfs-share-filling`, over 85% for 30 minutes) and **NAS share growing
+  fast** (`nfs-share-growing`: `gembernodes-pvcs` grew by more than 50 GB since its lowest point in
+  the last 6 hours, for 10 minutes).
+  - Every volume on an NFS share reports the whole share, so the rules take the fullest reading per
+    share: every `qnap-nfs` volume (joined on `kube_persistentvolumeclaim_info{storageclass}`) is
+    `gembernodes-pvcs`; the PVC `zeef/multimedia` is the Multimedia share. A share is measured
+    while a pod mounts any of its volumes, so no single PVC has to be up.
+  - The growth rule leaves out Multimedia, where downloads land: it grew by up to 350 GB in 6 hours
+    on 2026-11-07. `gembernodes-pvcs` grew by 1.7 GB at most in 6 hours before 11-22, so 50 GB
+    instead of the 100 GB first suggested: 100 GB would have mailed at 03:59, 50 GB at 03:09.
+- **Backtests**, through the API-server proxy, with `for` and `keepFiringFor` replayed: Loki at
+  5-minute steps from 11-06 (the start of its data) to 11-28 13:00, Prometheus at 1-minute steps
+  from 10-29 (30 days).
+  - **Download client:** fires on 11-22 at 02:45 (Cleanuparr), 03:05 (Sonarr, Chaptarr) and 03:10
+    (Radarr), and stays on until the outage ended: qBittorrent was back at 16:41Z on 11-28, and the
+    last failed polls were at 16:08 (Radarr) to 16:37Z (Cleanuparr). From those its condition holds
+    until about 19:10Z, so it would resolve by about 19:40Z. The first mail would have gone at about
+    02:46 on 11-22, 44 minutes after the reboot.
+  - Before 11-22 the qBittorrent hiccups lasted 21 minutes at most (Chaptarr, 11-11 evening, while
+    the API keys were being changed); the restarts on 11-14, 11-15 and 11-18 lasted 0 to 11 minutes.
+    None fired.
+  - **One more alert, on 11-08:** Sonarr from 03:50 to 09:55. Sonarr itself was out of memory (.NET
+    `System.OutOfMemoryException` in its log, under its 768Mi limit, so no container rule saw it),
+    and its polls failed on and off from 01:05 to 07:39. A real fault with the same effect (Sonarr
+    blind to its queue), so it stays in. Without `keepFiringFor` it was three alerts.
+  - **NAS share filling up:** never fired. `gembernodes-pvcs` peaked at 72% on 11-22; Multimedia at
+    63% on 11-06, while the share was 532 GB, before it was resized to 3.4 TB.
+  - **NAS share growing fast:** fires at 03:09 on 11-22, resolves at 19:25, never before.
+  - **The move back** of the 692 GB to the Multimedia share, from 11-28 16:41Z, fires neither NAS
+    rule: `gembernodes-pvcs` shrinks, and Multimedia ends at about 56%.
+- **Gotchas:**
+  - **`min by`, not `max by`, around `min_over_time`.** A restarted container logs to a new stream,
+    and the max of the streams' first lines reset A (seen in the backtest at Sonarr's restart on
+    11-22 09:03 and Chaptarr's new pod on 11-25 10:30).
+  - `__timestamp__` works in `label_format` on this Loki (3.7), so `unwrap` can read a line's time.
+  - `local-path` volumes report their node's root disk in `kubelet_volume_stats_*` (61 GB), which
+    `node-disk-filling` covers.
+  - Chaptarr 0.9.1000 adds "Failed polls for <n>s" to its line; Sonarr and Radarr don't.
+  - Cleanuparr also logs a summary line, `Download client health check completed. 0 healthy, 1
+    unhealthy`. The rule matches the line per client instead, which names the client and the reason.
+  - Chaptarr has two download clients on the same qBittorrent (`qBittorrent`, `qbittorrent MAM`);
+    they make one alert, per container.
+- **Found while looking, not fixed here:** Sonarr's Torznab warnings carry Prowlarr's API key in the
+  URL (`apikey=...`), so it sits in Loki. The rules here don't match those lines.
+- **Checked:** the three queries run on the live Loki and the two on the live Prometheus as written
+  in the file (parsed out of the ConfigMap); right now the Zeef alert's condition holds for all four
+  apps, and the NAS rules read 72% and 36% and no growth. `validate.py` passed its syntax, Flux build,
+  reference and Grafana provisioning checks (20 alert rules); kubeconform isn't installed here and
+  the Helm render needs a Helm repo cache this machine lacks, so CI runs those. A server-side dry run
+  accepted the ConfigMap. Not run in a local Grafana.
+- **After the merge:** Grafana reads alert provisioning only at startup, so run
+  `kubectl -n monitoring rollout restart deployment grafana`. Its log should show no provisioning
+  errors, and the Alerts folder should list 20 rules. If Grafana restarts before about 19:10Z on
+  11-28, "Zeef app can't reach its download client" still sees the outage that ended at 16:41Z: it
+  mails once and resolves by about 19:40Z. After that it stays Normal.
+- **Also fixed in MAP.md:** the PostgreSQL dump runs at 01:00 UTC since 2026-11-22, not 02:00.
+
+## 2026-11-28 — mosquitto: an MQTT broker, for the SenseGuard presence sensor
+
+To understand this, read [apps/mosquitto/README.md](apps/mosquitto/README.md), then
+[apps/mosquitto/deployment.yaml](apps/mosquitto/deployment.yaml) and [mosquitto.conf](apps/mosquitto/mosquitto.conf).
+
+- **Why:** a SONOFF SenseGuard Presence Core 24G (SNWF-06P24, Wi-Fi) on 192.168.1.71. It reaches Home Assistant through
+  Matter or MQTT. Matter would give only presence and illuminance, and needs a Matter server next to Home Assistant with
+  IPv6 on gembernode-01 (the matter.js server's docs call self-run containers unsupported). MQTT, by SONOFF's FAQ, gives
+  more settings and entities, and the broker is an ordinary workload other devices can use too. The user chose MQTT.
+- **How:** Mosquitto in its own namespace `mosquitto` (`restricted`): `home-automation` is privileged and kept for Home
+  Assistant alone. `192.168.1.237:1883` for the LAN, `mosquitto.mosquitto.svc.cluster.local:1883` for Home Assistant.
+  Plain MQTT with a login, no TLS (LAN and Tailscale only); anonymous clients are refused.
+- **Users:** `homeassistant` and `devices`, passwords from the new 1Password item `mosquitto-secrets`. An init container
+  hashes them with `mosquitto_passwd` into a password file on an in-memory emptyDir on every start, so Git holds no
+  hashes and a new password needs only a restart.
+- **Mosquitto 2.1** (`2.1.4-alpine`, the current release): it deprecates `password_file` in favour of the password-file
+  plugin, so the config loads that (`global_plugin`, `plugin_opt_password_file`), as in the plugin's own test config.
+  Mosquitto wants the file owned by its user and not world-readable (a warning now, refused in a later version): the pod
+  runs as 1883:1883 throughout and the init container sets 0600. `mosquitto_passwd` writes a temporary file in `/tmp`,
+  so the init container has an emptyDir there (read-only root filesystem).
+- **Persistence on NFS** (`mosquitto-data`, 256Mi): Home Assistant reads the devices' retained discovery configs at each
+  start, so a broker restart mustn't lose them. Not SQLite, so `qnap-nfs` is fine and the pod isn't tied to a node.
+  `fsGroupChangePolicy: OnRootMismatch` (the PostgreSQL gotcha above).
+- **Not tested here:** the broker wasn't run in this session (building or pulling it was not possible), so the config
+  rests on Mosquitto 2.1.4's man page, image and plugin sources. The first start's log is the check.
+- **Before the merge:** the item `mosquitto-secrets` with `HOMEASSISTANT_PASSWORD` and `DEVICES_PASSWORD`
+  (`openssl rand -hex 32` each; the sensor takes at most 64 characters).
+- **After the merge:** `kubectl -n mosquitto get pods,svc,pvc` shows 1/1 Running, `192.168.1.237` and the PVC Bound; the
+  log has no errors or permission warnings. Then the MQTT integration in Home Assistant and the sensor's MQTT settings
+  (README, "Home Assistant" and "The SenseGuard sensor"); the sensor's entities appear under the MQTT integration.
+
+## 2026-11-29 — Grafana: its database moves from SQLite on NFS to PostgreSQL
+
+To understand this, read the `database` block and the `wait-for-postgres` init container in
+[infrastructure/monitoring/grafana-release.yaml](infrastructure/monitoring/grafana-release.yaml), then
+the `managed.roles` entry in [configuration/postgresql-cluster.yaml](configuration/postgresql-cluster.yaml)
+and [configuration/grafana-database.yaml](configuration/grafana-database.yaml).
+
+- **Why:** `grafana.db` (SQLite) sat on the NFS volume `grafana-qnap`. SQLite takes one lock on the
+  file for every write, and over NFS each write waits on the NAS, so when the NAS is busy the next
+  writer gives up. Loki, `{namespace="monitoring", container="grafana"}`, "database is locked" and
+  "Database locked, sleeping then retrying" per day: 10–20 from 11-19 to 11-21, 154 on 11-22, 9192 on
+  11-23, 6255 on 11-24 (qBittorrent seeding 259 torrents from NFS, entry of 2026-11-28), 30–90 from
+  11-25 to 11-27, 228 on 11-28, 2050 on 11-29 by 13:00Z. The cost:
+  - alert rules that failed to evaluate (`failed to build query 'A': ... database is locked
+    (SQLITE_BUSY)`), 8 rules at once at 00:01Z on 11-22, 11-23, 11-28 and 11-29;
+  - "Failed to save alert rule state" (taking 1.5 minutes), "Failed to save history batch", and errors
+    in the dashboard service's cleanup;
+  - in the 24 hours up to 13:45Z on 11-29: 2305 lock lines, 4 failed evaluations (all of them locks),
+    53 failed state or history saves.
+- **PostgreSQL, not SQLite on `local-path`:**
+  - Grafana can still move between nodes. Tied to one node by `local-path`, it couldn't report that
+    node going down ("Node not ready"), and every kured reboot of that node would stop the alerting.
+  - The repository's rule so far: apps that can use PostgreSQL do (Sonarr, Radarr, Prowlarr...);
+    `local-path` is for those that can't (Jellyfin, Chaptarr).
+  - The nightly `pg_dumpall` already covers it; `local-path` would need a backup job of its own.
+  - CloudNativePG's image doesn't run in FIPS mode: `md5()` works there (checked), unlike on the old
+    Bitnami server that kept Chaptarr off it.
+  - The price: Grafana needs PostgreSQL to start, and PostgreSQL is on the NAS as well. With the NAS
+    down the alerting is down, as it was with `grafana.db` on it. On a busy NAS PostgreSQL waits too,
+    but its writers don't lock each other out: a slow write is slow, not an error.
+- **How:**
+  - The role `grafana` is declared in the Cluster (`managed.roles`, connection limit 20), with its
+    password from the new 1Password item `grafana-postgres`, read into both `postgresql` (for
+    CloudNativePG) and `monitoring` (for Grafana). The database is a CloudNativePG `Database` object
+    (reclaim policy `retain`). The other apps' roles and databases were made by hand; this is the
+    first one declared in Git. CloudNativePG leaves the roles it isn't given alone.
+  - Grafana: `[database]` with `postgres-rw.postgresql.svc.cluster.local` (the new name, not the
+    `postgresql.flux-system` ExternalName that the CloudNativePG plan retires), `ssl_mode = require`,
+    at most 10 connections. The password comes in as `GF_DATABASE_PASSWORD`.
+  - A `wait-for-postgres` init container that logs in as `grafana`, where `pg_isready` wouldn't. On the
+    first rollout Flux applies the HelmRelease (`infrastructure`) a moment before the role and
+    database (`configuration`); without it Grafana would crash-loop until they exist.
+  - The NFS volume stays, for the plugins (430 MB, fetched once). The old `grafana.db` and its
+    `.pre-grafana12`/`.pre-grafana13` copies stay on it, unused.
+- **What was in `grafana.db`** (a copy of 13:18Z, 22 MB, `quick_check` ok):
+  - Rebuilt from Git at the first start: the 10 dashboards, both folders, the 3 data sources, the 20
+    alert rules, the 2 contact points and the policy.
+  - Made again from `grafana-secret`: the one user, `admin`.
+  - Copied by a one-off export ([docs/grafana-postgresql-history-export.yaml](docs/grafana-postgresql-history-export.yaml)):
+    the alert history, 30,366 annotations (every state change since 2026-06-18) with their tags. The
+    new database numbers the rules and dashboards afresh, so each row gets the id that its rule (by
+    uid) and its dashboard have there. The SQL runs in one transaction and refuses to run twice.
+  - Not carried over: the admin's session (log in again); each rule's current state (the rules start
+    Normal and evaluate again, so an alert firing at the switch fires again after its `for` and mails
+    again; none fired at 13:18Z); the notification log; 57 dashboard versions (the dashboards come
+    from Git); `alert_instance` rows (stale since 11-12); cached plugin keys.
+  - Nothing made in the UI: no API keys, service accounts, teams, playlists, library panels, stars,
+    preferences, silences or hand-made annotations.
+  - The "Alerts" folder gets a new uid. Nothing in the repository refers to it, but the alerts carry
+    it as a label, so a Home Assistant notification open at the switch may not clear by itself.
+- **Found:** `GF_<SECTION>_<KEY>__FILE` variables don't work on the distroless image: the regular
+  image's entrypoint script reads them, and this one has none. A test admin password given that way
+  stayed `admin`. Grafana reads plain `GF_*` variables itself, hence `GF_DATABASE_PASSWORD`.
+- **Tested before the merge:**
+  - Grafana 13.3.2 (this image) on PostgreSQL 18.6 (the Cluster's image), both in one throwaway pod,
+    with this repository's dashboards, data sources and rules, and the notifications sent nowhere:
+    728 migrations, everything provisioned, all 20 rules healthy and their state saved, no errors.
+  - A rehearsal on a throwaway CloudNativePG Cluster (`local-path`), with this PR's role (from an
+    Opaque Secret, as the 1Password operator makes them), `Database` object, `[database]` settings
+    and init container. Grafana was started before the Cluster existed: the init container waited
+    through "Host is unreachable" and `database "grafana" does not exist`, then Grafana started with
+    no restart. Its connections use TLS 1.3.
+  - The export pod from `docs/`, on the live volume, piped into the rehearsal Cluster's `psql`:
+    30,368 rows in 3 seconds, each with its rule and dashboard; a second run refused. Through
+    Grafana's API (first test): each rule's History shows its rows (Backup is stale 12, Node not
+    ready 20, the Zeef rule 4), and the Error logs dashboard 804 annotations.
+  - `flux build` of `configuration` and `infrastructure`; a server-side dry run (the CloudNativePG
+    webhook included) of the Cluster, the `Database`, both `OnePasswordItem`s and the HelmRelease;
+    `kubectl diff`: the Cluster only gains `managed.roles`, which CloudNativePG applies without a
+    restart. Chart 14.6.1 rendered with these values. `validate.py` didn't run locally (no
+    kubeconform); CI runs it. The test resources are deleted.
+- **Before the merge:** the 1Password item `grafana-postgres` (vault Gembercluster), a Login with
+  `username` = `grafana` and `password` = 32 letters and digits (no symbols: Grafana puts it into a
+  PostgreSQL connection string, where spaces, quotes and backslashes would need quoting).
+- **The merge:**
+  1. Merge, then `flux reconcile kustomization configuration --with-source`. Grafana's old pod stops
+     (`Recreate`); the new one waits in `wait-for-postgres` (`kubectl -n monitoring logs
+     deploy/grafana -c wait-for-postgres` shows psql's reason) until the role and database exist, a
+     minute or two.
+  2. `kubectl -n postgresql get database grafana` says APPLIED `true`, and
+     `kubectl -n postgresql get cluster postgres -o jsonpath='{.status.managedRolesStatus}'` lists
+     `grafana` as reconciled.
+  3. Grafana's log: `Connecting to DB` with `dbtype=postgres`, `migrations completed`, `finished to
+     provision alerting` and `dashboards`, and no errors.
+  4. Copy the history, with the four commands at the top of
+     `docs/grafana-postgresql-history-export.yaml`: the export says how many rows, psql says
+     `annotations_copied`. "imported already?" means it was.
+  5. Log in at `https://grafana.lan.gemberkoekje.nl/grafana/` with the password in `grafana-secret`.
+     A rule's History (Flux resource not ready, say) goes back to before the switch.
+- **How to tell it worked** (Grafana's Explore on Loki, or the API proxy): over the next 24 hours,
+  through the next 00:00–01:00Z (the NAS's snapshot and the nightly backups) or the next busy NAS,
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |~ "database is locked|SQLITE_BUSY" [24h]))`
+    is 0 (2305 before);
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |= "Failed to evaluate rule" [24h]))`
+    is 0, or only data source errors (4 before, all locks);
+  - `sum(count_over_time({namespace="monitoring", container="grafana"} |~ "Failed to save alert rule state|Failed to save history batch" [24h]))`
+    is 0 (53 before);
+  - new trouble from PostgreSQL would show in
+    `{namespace="monitoring", container="grafana"} |= "level=error" |~ "pq: |connection refused|too many clients|timeout"`.
+- **Rollback:** revert the PR. Grafana opens the old `grafana.db` again, untouched since the switch;
+  what it wrote to PostgreSQL in between stays there. The role and database stay too (retain).
+- **Later:** after a few weeks, delete `grafana.db`, `grafana.db.pre-grafana12` and
+  `grafana.db.pre-grafana13` from the volume, and `docs/grafana-postgresql-history-export.yaml`.
+
+## 2026-11-29 — kasboek: a warning at 09:00 while below the burndown line
 
 To understand this, read the `kasboek` group at the end of
 [infrastructure/monitoring/grafana-alerting-provisioning.yaml](infrastructure/monitoring/grafana-alerting-provisioning.yaml)
-(its header and the route in `policies.yaml`), then [apps/kasboek/README.md](apps/kasboek/README.md), step 4.
+(its header, and the route and `kasboek-morning` in `policies.yaml`), then [apps/kasboek/README.md](apps/kasboek/README.md), step 4.
 
 - **What:** Grafana warns while Kasboek's balance is below the dashboard's salary-month burndown line (the line to
-  € 0 on the day the next salary is due): by email and through Home Assistant on the phone, like every alert. It
-  repeats once a day while it lasts, and says so once when the balance is back above the line.
+  € 0 on the day the next salary is due): by email and through Home Assistant on the phone, like every alert, at
+  09:00 Amsterdam and once a day while it lasts.
 - **How:** Kasboek serves the dashboard's own figures at `/metrics` (Kasboek repo, `Kasboek.WebApp/Metrieken.cs`):
   the difference, the balance, the target, how old the newest balance is and the days to the next salary, only
   while a salary month is running. Prometheus reads them every five minutes (job `kasboek`) with a bearer token
@@ -3446,12 +3972,16 @@ To understand this, read the `kasboek` group at the end of
   Caddy answers `/metrics` on the LAN name with a 404, so only the cluster reaches it.
 - **The rule:** evaluated every 5 minutes; fires when the shortfall (the difference turned round) is above 0.
   Every query is `last_over_time(…[1h])`, so a Kasboek restart or a kured reboot (no figures for a few minutes)
-  doesn't resolve the alert and fire it again with a second mail and push in the night. The figures change when
-  Kasboek's bank pull runs at 06:00 Amsterdam, so the first warning normally comes just after six.
-- **Once a day, at the same time:** a child route (matched on the rule's title) with `repeat_interval: 23h55m`.
-  Grafana's Alertmanager repeats at the first `group_interval` tick (5 minutes) after `repeat_interval` has
-  passed, and the notification log's timestamp is a moment after its tick, so `24h` lands one tick late and the
-  mail would move 5 minutes later every day. A Grafana restart moves the ticks, so the time can shift then.
+  doesn't resolve the alert and fire it again. The figures change when Kasboek's bank pull runs at 06:00.
+- **At 09:00:** a child route (matched on the rule's title) with `active_time_intervals: [kasboek-morning]`, a time
+  interval from 09:00 to 10:00 in `Europe/Amsterdam` (so it follows summer time). Grafana flushes the group every
+  `group_interval` (5 minutes), so the first flush after nine sends it, by 09:05 at the latest. `repeat_interval:
+  12h` sits between the window's hour and the day: once per window, again the next morning. An alert that starts in
+  the afternoon waits for the next morning.
+- **No "resolved" as a rule:** Alertmanager drops a notification outside the route's active time instead of holding
+  it, resolved ones included, and then forgets the resolved alert. The balance usually gets back above the line
+  with the 06:00 pull, so the email and the phone's "Resolved" rarely come; Home Assistant's notification stays until
+  dismissed or replaced by the next warning (same fingerprint).
 - **Why not SQL or Infinity:** the target follows the shape of earlier salary months, worked out in Kasboek's C#
   from Marten's JSON documents; a query can't repeat that. Prometheus with a token file is what Home Assistant
   already does, and keeps the history.
@@ -3459,12 +3989,14 @@ To understand this, read the `kasboek` group at the end of
   401 without or with a wrong token (not redirected to the sign-in page), 200 in Prometheus's text format with
   it. The format parsed with `prometheus_client`. The rule's summary and description rendered with Go's
   `text/template` for four cases. `validate.py`'s syntax and Grafana checks pass; its flux, kubeconform and helm
-  steps couldn't run here (CI runs them). Not run: Caddy's matcher, and Grafana itself.
+  steps couldn't run here (CI runs them). Not run: Caddy's matcher, and Grafana itself (the time interval and the
+  route are untested until the first morning).
 - **Gotcha:** in the annotations, compare `$values.X.Value` with `0.0` and `1.0`: it is a float, and Go's
   templates refuse to compare a float with an int.
 - **Before the merge:** the 1Password item `kasboek-monitoring` with `KASBOEK_METRICS_TOKEN` (`openssl rand -hex 32`).
 - **After the merge:** the Kasboek image with `/metrics` comes from its own pull request; until its tag is bumped
   in `apps/kasboek/deployment.yaml`, the `kasboek` target is down (the old image sends `/metrics` to its sign-in
-  page) and the rule sees no data, which is OK. Then: the target is up, `kasboek_burndown_difference_euros` in
-  Grafana's Explore matches the dashboard's "€ x boven/onder de lijn", and
+  page) and the rule sees no data, which is OK. Grafana's Alerting → Notification policies shows the route with
+  `kasboek-morning` (provisioning failed if Grafana doesn't start: check its log). Then: the target is up,
+  `kasboek_burndown_difference_euros` in Grafana's Explore matches the dashboard's "€ x boven/onder de lijn", and
   `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.

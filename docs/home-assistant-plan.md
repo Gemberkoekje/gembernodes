@@ -19,6 +19,7 @@ for the devices is fine; the vendor apps keep working alongside.
 | Calex smart lamps (Tuya-based) | `tuya-local` (Marketplace) | **Local** (LAN, Tuya protocol) | Lamps stay cloud-connected; Calex app keeps working |
 | Itho Smartboiler Mono Plus | Climate Connect community integration (Marketplace, custom repository) | **Cloud only** | No local API exists; reverse-engineered, unofficial |
 | Joula "Diamond" mini dishwasher (Tuya), added 2026-11-15 | `tuya-local`, with our own definition ([apps/home-assistant/tuya-local/](../apps/home-assistant/tuya-local/)) | **Local** | On 192.168.1.60. Tuya Local had no definition, so it was mapped from a test run; a "vaat is klaar" notification uses its status `done` |
+| SONOFF SenseGuard Presence Core 24G (SNWF-06P24), added 2026-11-28 | MQTT integration, through Mosquitto ([apps/mosquitto/](../apps/mosquitto/)) | **Local** (MQTT discovery) | On 192.168.1.71. Over Matter it would give only presence and illuminance; SONOFF says MQTT adds settings and entities (it doesn't list them) |
 
 ## Decided
 
@@ -250,7 +251,8 @@ a minute.
 - Create a **long-lived access token** for a dedicated HA user. Store it in 1Password and inject it via the operator into the consuming apps.
   Done for Prometheus (2026-11-18): user `prometheus`, token in the 1Password item `homeassistant-monitoring`; the
   same item holds the webhook ID Grafana posts its alerts to (README, "Monitoring").
-- Optional later: **Mosquitto** as its own Flux workload, with HA's MQTT integration, for event-driven consumers.
+- **Mosquitto** as its own Flux workload, with HA's MQTT integration: done 2026-11-28 ([apps/mosquitto/](../apps/mosquitto/)), for the
+  SenseGuard presence sensor. Other cluster apps can use it for event-driven work too.
 
 ---
 

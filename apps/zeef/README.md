@@ -63,6 +63,9 @@ UDP, forwarded by the router). It speaks BitTorrent and has no web UI behind it.
   (`sqlite-backup.yaml`, 03:30 Amsterdam time). That covers Jellyfin, Chaptarr, Audiobookshelf and
   Maintainerr, and the NAS's own backup and offsite sync take it from there. A new app with SQLite
   on `local-path` gets a CronJob of its own there, a copy of one of the four.
+- **qBittorrent is a StatefulSet** and must stay one: two qBittorrents on the same `/config`, even for
+  seconds, can reset its config (NOTES.md, 2026-11-28). Its config is copied nightly
+  (`qbittorrent-config-backup.yaml`) by a job that fails when the config looks reset.
 
 ## Restoring a SQLite database
 
@@ -80,6 +83,34 @@ per database are kept. Each passed SQLite's `quick_check` when it was made. To p
 4. Delete the helper, then `kubectl -n zeef scale deploy/<app> --replicas=1`.
 
 Flux sets the replicas back to 1 at its next reconcile if step 4 is forgotten.
+
+## Restoring qBittorrent's config
+
+qBittorrent keeps its settings in `qBittorrent.conf` and its categories in `categories.json`, on the
+`qbittorrent-config` claim (`/gembernodes-pvcs/zeef/qbittorrent-config/qBittorrent/`). A reset
+config is a few hundred bytes: no WebUI password or API key (Sonarr, Radarr, Chaptarr and Cleanuparr
+get a plain 403 `Forbidden`), and downloads under `/config/Downloads` instead of
+`/data/@Downloads`. Its torrents move there by themselves. Two places hold good copies:
+
+- **The nightly copies** (`qbittorrent-config-backup.yaml`, 03:40 Amsterdam time): on the
+  `sqlite-backups` claim, in `qbittorrent/<UTC time>/`, the newest 30 kept. A night whose config
+  looked reset has no copy, and the job failed instead ("Backup is stale").
+- **The QNAP's snapshots** of the volume holding the PVCs (Storage & Snapshots → Snapshot Manager,
+  daily at 01:00): open a snapshot in File Station, find the file and choose Restore, which keeps
+  its owner (1000). Never "Revert volume snapshot": that rolls back every PVC, PostgreSQL included.
+
+To put a copy back:
+
+1. Decide first what happens to the torrents that moved to `/config/Downloads`. With the old default
+   save path back, qBittorrent moves them all back to `/data/@Downloads/complete` when it starts.
+2. Stop qBittorrent, which writes its config when it exits:
+   `kubectl -n zeef scale statefulset/qbittorrent --replicas=0`, and wait until `qbittorrent-0` is
+   gone. Flux sets the replicas back to 1 at its next reconcile, so be quick, or annotate the
+   StatefulSet with `kustomize.toolkit.fluxcd.io/reconcile=disabled` first (remove it afterwards).
+3. Copy the files back, as user `1000:100` (a helper pod mounting both claims, as for SQLite above),
+   or restore them from the snapshot.
+4. `kubectl -n zeef scale statefulset/qbittorrent --replicas=1`. No temporary password in its log
+   means the login came back with the file.
 
 ## Before the first deploy
 

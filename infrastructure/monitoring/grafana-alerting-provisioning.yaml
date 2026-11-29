@@ -36,14 +36,29 @@ data:
         group_interval: 5m
         repeat_interval: 12h
         routes:
-          # The Kasboek warning (group kasboek below) repeats once a day while it lasts, at the same
-          # time of day. Grafana repeats at the first group_interval tick after repeat_interval has
-          # passed, so 24h would land on the tick after the 24-hour one and come 5 minutes later every
-          # day; 23h55m lands on the 24-hour tick itself. Matched on the rule's title: keep both in step.
+          # The Kasboek warning (group kasboek below): at 09:00 Amsterdam, once a day while it lasts.
+          # This route only notifies inside kasboek-morning (09:00-10:00, muteTimes below), and Grafana
+          # looks every group_interval (5 minutes), so the first look after nine sends it. The 12-hour
+          # repeat lets a firing alert through once per window: not again within that hour, but again
+          # the next morning. An alert that starts later in the day waits for the next nine o'clock.
+          # Outside the window a notification is dropped, not held, and that includes "resolved": the
+          # balance usually gets back above the line with the 06:00 bank pull, so that message rarely
+          # comes, and Home Assistant's notification for it stays until it's dismissed or the next
+          # warning replaces it. Matched on the rule's title: keep both in step.
           - receiver: Email
             object_matchers:
               - ['alertname', '=', 'Kasboek below the burndown line']
-            repeat_interval: 23h55m
+            active_time_intervals:
+              - kasboek-morning
+            repeat_interval: 12h
+    muteTimes:
+      - orgId: 1
+        name: kasboek-morning
+        time_intervals:
+          - times:
+              - start_time: '09:00'
+                end_time: '10:00'
+            location: Europe/Amsterdam
   rules.yaml: |
     apiVersion: 1
     groups:
@@ -330,9 +345,11 @@ data:
             annotations:
               summary: '{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} is at its memory limit and thrashing ({{ printf "%.0f" $values.A.Value }} major page faults/s). Raise its memory limit'
           # A backup CronJob whose last successful run is too old: the nightly ones (the PostgreSQL
-          # dump and the SQLite copies in apps/zeef/sqlite-backup.yaml) after 26 hours, Jellyfin's
-          # weekly one after 170. A failed or stuck run shows up here; a job that never succeeded
-          # has no last-success time and stays silent, so check a new one by hand once.
+          # dump, the SQLite copies in apps/zeef/sqlite-backup.yaml and qBittorrent's config in
+          # apps/zeef/qbittorrent-config-backup.yaml, which also fails on a config that looks reset)
+          # after 26 hours, Jellyfin's weekly one after 170. A failed or stuck run shows up here; a
+          # job that never succeeded has no last-success time and stays silent, so check a new one
+          # by hand once.
           - uid: backup-stale
             title: Backup is stale
             condition: C
@@ -344,7 +361,7 @@ data:
                 datasourceUid: prometheus
                 model:
                   refId: A
-                  expr: 'max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|sqlite-backup-.+"}) / 3600 > 26) or max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob="jellyfin-backup"}) / 3600 > 170)'
+                  expr: 'max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob=~"postgresql-backup|sqlite-backup-.+|qbittorrent-config-backup"}) / 3600 > 26) or max by (namespace, cronjob) ((time() - kube_cronjob_status_last_successful_time{cronjob="jellyfin-backup"}) / 3600 > 170)'
                   instant: true
               - refId: C
                 datasourceUid: "__expr__"
@@ -422,6 +439,85 @@ data:
             for: 30m
             annotations:
               summary: 'Root disk on {{ $labels.node }} has been over 85% full for 30 minutes'
+          # The two shares on the NAS. A volume on NFS reports the whole share it sits on, so every
+          # volume on one share reports the same numbers: this takes the fullest reading per share.
+          # Every qnap-nfs volume is on gembernodes-pvcs (infrastructure/nfs-provisioner), and the
+          # static PV multimedia-nfs is the Multimedia share. The kubelet only measures mounted
+          # volumes, so a share counts while any pod mounts one of its volumes. local-path volumes
+          # report their node's root disk, which the rule above covers. gembernodes-pvcs holds
+          # PostgreSQL, Loki, Prometheus, the backups and every app's config: full, they all stop.
+          # Backtested 10-29 to 11-28: never fired (gembernodes-pvcs peaked at 72% on 11-22,
+          # Multimedia at 63% on 11-06, before it was resized).
+          - uid: nfs-share-filling
+            title: NAS share filling up
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  expr: 'max by (export) (label_replace(kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes and on (namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="qnap-nfs"}, "export", "gembernodes-pvcs", "", "") or label_replace(kubelet_volume_stats_used_bytes{namespace="zeef", persistentvolumeclaim="multimedia"} / kubelet_volume_stats_capacity_bytes, "export", "Multimedia", "", "")) * 100'
+                  instant: true
+              - refId: C
+                datasourceUid: "__expr__"
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params:
+                          - 85
+            noDataState: OK
+            execErrState: Error
+            for: 30m
+            annotations:
+              summary: 'The NAS share {{ $labels.export }} has been over 85% full for 30 minutes ({{ printf "%.0f" $values.A.Value }}%)'
+              description: |-
+                Every volume on a share reports the whole share, so this can't say which one grew: compare the folders on the NAS (/gembernodes-pvcs/<namespace>/<volume>, or the Multimedia share's).
+          # Growth of gembernodes-pvcs since its lowest point in the last 6 hours. It normally grows by
+          # under 2 GB in 6 hours (at most 1.7 GB from 10-29 to 11-21). On 2026-11-22 qBittorrent
+          # lost its settings, fell back to a save path on its config volume and copied 745 GB of
+          # torrents onto this share in 12 hours, next to PostgreSQL and the backups. That stopped at
+          # 72%, under the 85% above, so nothing mailed. Backtested 10-29 to 11-28: fires at 03:09
+          # that night (about an hour after the reboot; 100 GB would have waited until 03:59), never
+          # before. Not for the Multimedia share, where downloads land by design: it grew by up to
+          # 350 GB in 6 hours on 2026-11-07.
+          - uid: nfs-share-growing
+            title: NAS share growing fast
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 21600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  expr: '(max(kubelet_volume_stats_used_bytes and on (namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="qnap-nfs"}) - min_over_time(max(kubelet_volume_stats_used_bytes and on (namespace, persistentvolumeclaim) kube_persistentvolumeclaim_info{storageclass="qnap-nfs"})[6h:5m])) / 1e9'
+                  instant: true
+              - refId: C
+                datasourceUid: "__expr__"
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params:
+                          - 50
+            noDataState: OK
+            execErrState: Error
+            for: 10m
+            annotations:
+              summary: 'The NAS share gembernodes-pvcs grew by {{ printf "%.0f" $values.A.Value }} GB in the last 6 hours'
+              description: |-
+                It holds PostgreSQL, Loki, Prometheus, the backups and every app's config. Every volume on it reports the whole share, so this can't say which one grew: compare the folders under /gembernodes-pvcs/<namespace>/<volume> on the NAS.
           # cert-manager renews 30 days before expiry, so under 14 days left means renewal is failing.
           - uid: certificate-expiring
             title: Certificate expiring
@@ -698,13 +794,89 @@ data:
               summary: 'Prometheus has not read Home Assistant for 15 minutes: Home Assistant is down, or its token is missing or wrong'
               __dashboardUid__: home-assistant
               __panelId__: "1"
+      # Zeef (apps/zeef). On 2026-11-22 qBittorrent came back from gembernode-01's reboot without its
+      # settings, so without the API key the apps use, and Sonarr, Radarr, Chaptarr and Cleanuparr got
+      # a 403 on every call to it for six days. Nothing mailed: the apps log "error" all day when
+      # healthy (Prowlarr ~370 lines a day), so the error-log rule above can't watch them.
+      - orgId: 1
+        name: zeef
+        folder: Alerts
+        interval: 5m
+        rules:
+          # One alert per app that can't reach its download client. The lines are the failed polls:
+          # Servarr's "Unable to retrieve queue and history items from <client>" (whatever the
+          # cause: a 403, a refused connection, a timeout) and Cleanuparr's "Download client ... is
+          # unhealthy". A restart of qBittorrent or a node makes a few minutes of them (up to 21
+          # minutes on 11-11, 11-14, 11-15 and 11-18), so A is the time from the first failed poll in
+          # the last 3 hours to the last one, and the alert wants 30 minutes. Not a count per window:
+          # after a few failures Servarr backs off to one poll an hour (61 minutes apart, once 92),
+          # so 3 hours always hold two. min by, not max by: a restarted container logs to a new
+          # stream, whose first line would otherwise reset A. B counts the failed polls. C quotes the
+          # most frequent of them and of the lines that say why (qBittorrent's 403s,
+          # DownloadClient*Exception), without Cleanuparr's timestamp; it matches every line A does,
+          # so it never comes back empty while A has a result (that would make the rule NoData: OK).
+          # keepFiringFor rides over a failure that comes and goes, and the alert ends about three
+          # hours after the last failed poll.
+          # Backtested 11-06 to 11-28 at 5-minute steps: fires on 11-22 at 02:45 (Cleanuparr) to
+          # 03:10 (Radarr) and stays on. Before that only Sonarr on 11-08 from 03:50 to 09:55: it ran
+          # out of memory (System.OutOfMemoryException) and its polls failed on and off for 6.5 hours.
+          - uid: zeef-download-client-unreachable
+            title: Zeef app can't reach its download client
+            condition: D
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 10800
+                  to: 0
+                datasourceUid: grafana-loki
+                model:
+                  refId: A
+                  expr: 'max by (namespace, container) (max_over_time({namespace="zeef"} |~ `Unable to retrieve queue and history items from|Download client \S+ \(.+\) is unhealthy` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [3h])) - min by (namespace, container) (min_over_time({namespace="zeef"} |~ `Unable to retrieve queue and history items from|Download client \S+ \(.+\) is unhealthy` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [3h]))'
+                  queryType: instant
+              - refId: B
+                relativeTimeRange:
+                  from: 10800
+                  to: 0
+                datasourceUid: grafana-loki
+                model:
+                  refId: B
+                  expr: 'sum by (namespace, container) (count_over_time({namespace="zeef"} |~ `Unable to retrieve queue and history items from|Download client \S+ \(.+\) is unhealthy` [3h]))'
+                  queryType: instant
+              - refId: C
+                relativeTimeRange:
+                  from: 10800
+                  to: 0
+                datasourceUid: grafana-loki
+                model:
+                  refId: C
+                  expr: 'topk by (namespace, container) (1, sum by (namespace, container, line) (count_over_time({namespace="zeef"} |~ `Unable to retrieve queue and history items from|Download client \S+ \(.+\) is unhealthy|DownloadClient\w*Exception: |HTTP Error - Res: .*//qbittorrent[.:/].*: 40[13]\.` | label_format line=`{{ regexReplaceAll "(?s)^(.{300}).+$" (regexReplaceAll "^[[][-0-9: .]+ [A-Z]+. " __line__ "") "${1}…" }}` [3h])))'
+                  queryType: instant
+              - refId: D
+                datasourceUid: "__expr__"
+                model:
+                  refId: D
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params:
+                          - 1800
+            noDataState: OK
+            execErrState: Error
+            for: 5m
+            keepFiringFor: 30m
+            annotations:
+              summary: '{{ $labels.container }} has failed to reach its download client for at least 30 minutes ({{ $values.B }} failed polls in the last 3 hours)'
+              description: |-
+                {{ with $values.C }}Most frequent line ({{ . }} in the last 3 hours):
+                {{ .Labels.line }}{{ end }}
       # Kasboek (apps/kasboek): the salary-month burndown on its dashboard, the salary account's
-      # balance against a line that reaches € 0 on the day the next salary is due. This warns while
-      # the balance is below that line, once a day: the route for it (policies.yaml) repeats it every
-      # 24 hours while it lasts, and a mail and phone notification say when it's back above.
+      # balance against a line that reaches € 0 on the day the next salary is due. This fires while
+      # the balance is below that line; the route for it (policies.yaml) sends it at 09:00, once a day.
       # Kasboek serves the dashboard's own figures at /metrics (prometheus-release.yaml, job kasboek;
       # A is the shortfall, the difference turned round). They change when its bank pull runs (06:00
-      # Amsterdam) or something is imported or filed, so the warning usually comes just after six.
+      # Amsterdam) or something is imported or filed, so by nine the morning's pull is in.
       # Each query takes the newest value of the past hour, so a Kasboek restart or a node reboot (no
       # figures for a while) doesn't end the alert and start it again with a second mail. Without a
       # running salary month Kasboek leaves the figures out: NoData, OK.

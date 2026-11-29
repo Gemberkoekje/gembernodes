@@ -62,9 +62,10 @@ renews it.
 
 ### 4. Monitoring: the daily warning below the burndown line (optional)
 
-Grafana warns once a day while the balance is below the dashboard's burndown line (the line to
-€ 0 on the day the next salary is due), by email and on the phone through Home Assistant, like
-every other alert. Kasboek serves the dashboard's own figures at `/metrics`; Prometheus reads them
+Grafana warns at 09:00, once a day while the balance is below the dashboard's burndown line (the
+line to € 0 on the day the next salary is due), by email and on the phone through Home Assistant,
+like every other alert. There is no "resolved" message as a rule: Grafana drops notifications
+outside 09:00–10:00, and the balance usually gets back above the line with the 06:00 bank pull. Kasboek serves the dashboard's own figures at `/metrics`; Prometheus reads them
 every five minutes (`infrastructure/monitoring/prometheus-release.yaml`, job `kasboek`) and the rule
 `Kasboek below the burndown line` is in `infrastructure/monitoring/grafana-alerting-provisioning.yaml`.
 
