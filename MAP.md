@@ -49,6 +49,7 @@ embedded etcd. MetalLB hands out 192.168.1.230–.239 in L2 mode
 | 192.168.1.234 | The Zeef web UIs, one port per app ([apps/zeef/README.md](apps/zeef/README.md)) |
 | 192.168.1.235 | qBittorrent's peer port (49160) |
 | 192.168.1.236 | Caddy, the LAN proxy for `*.lan.gemberkoekje.nl` |
+| 192.168.1.237 | Mosquitto, the MQTT broker (1883, plain MQTT with a login) |
 
 There are three ways in:
 
@@ -84,7 +85,7 @@ every node.
 | Service | Where | Used by |
 |---|---|---|
 | **PostgreSQL**: one server, one database per app | A CloudNativePG Cluster, [configuration/postgresql-cluster.yaml](configuration/postgresql-cluster.yaml) (namespace `postgresql`, one instance, data on `qnap-nfs`). Its secrets and the `postgresql.flux-system` name (an ExternalName for `postgres-rw.postgresql`) are in [infrastructure/postgresql/](infrastructure/postgresql/) | Every app with a `ConnectionStrings__*` value in its 1Password item: adventureengine, armabotcs, bot-on-the-clocktower, charactercreator, curatool, datumprikker, dungeontable, ebi-cs-api, kasboek, klaverjas, kluskat, plotboek-generator and spacetraders. Also Home Assistant's recorder (`RECORDER_DB_URL`), and Zeef's Sonarr, Radarr, Prowlarr, Seerr, Bazarr, Cleanuparr and AudioBookRequest. Several wait for it in a `postgres:17-alpine` init container |
-| PostgreSQL backup | [infrastructure/postgresql-backup/](infrastructure/postgresql-backup/) | Nightly at 02:00 UTC, written to a `qnap-nfs` volume |
+| PostgreSQL backup | [infrastructure/postgresql-backup/](infrastructure/postgresql-backup/) | Nightly at 01:00 UTC, written to a `qnap-nfs` volume |
 | SQLite backups | [apps/zeef/sqlite-backup.yaml](apps/zeef/sqlite-backup.yaml) | Nightly at 03:30 Amsterdam time: consistent copies of every SQLite database on `local-path` (Jellyfin, Chaptarr, Audiobookshelf, Maintainerr) to the `zeef/sqlite-backups` volume on the NAS. Restore steps in [apps/zeef/README.md](apps/zeef/README.md) |
 | qBittorrent config backup | [apps/zeef/qbittorrent-config-backup.yaml](apps/zeef/qbittorrent-config-backup.yaml) | Nightly at 03:40: `qBittorrent.conf` and `categories.json` to `zeef/sqlite-backups` (`qbittorrent/`). It fails instead of copying a config that looks reset (no WebUI password, no API key, save path off `/data`), so "Backup is stale" reports it |
 | **Secrets**: 1Password Connect and operator | [infrastructure/externalsecrets/](infrastructure/externalsecrets/) | Each `OnePasswordItem` (`vaults/Gembercluster/items/<name>`) becomes a Secret of the same name in its namespace. The items sit next to the app that uses them |
@@ -113,13 +114,14 @@ every node.
 | frontpage | `apps/frontpage` | `gemberkoekje.nl/` | Its own read-only ClusterRole (`apps/frontpage/rbac.yaml`): nodes, pods, Deployments, StatefulSets, node metrics (metrics-server) and the `flux-system` GitRepository, for the page's live cluster view |
 | geneaducatie | `apps/geneaducatie` | `geneaducatie.gemberkoekje.nl`, `gemberkoekje.nl/geneaducatie` | Nothing: a design mock for a new geneaducatie.nl, one static page kept in Git (`apps/geneaducatie/index.html`) and served by Caddy from a generated ConfigMap |
 | hackerminigames | `apps/hackerminigames` | `hackerminigames.gemberkoekje.nl` | |
-| home-assistant ([README](apps/home-assistant/README.md)) | `apps/home-assistant` → `home-automation` | `homeassistant.lan.gemberkoekje.nl` (LAN and Tailscale), 192.168.1.201:8123 | PostgreSQL (recorder), `local-path` on gembernode-01, NFS volume (backups). hostNetwork, so its namespace's pod security level is `privileged`. Prometheus reads its entities and Grafana posts its alerts to it (1Password item `homeassistant-monitoring`, also in `monitoring`) |
+| home-assistant ([README](apps/home-assistant/README.md)) | `apps/home-assistant` → `home-automation` | `homeassistant.lan.gemberkoekje.nl` (LAN and Tailscale), 192.168.1.201:8123 | PostgreSQL (recorder), `local-path` on gembernode-01, NFS volume (backups). hostNetwork, so its namespace's pod security level is `privileged`. Prometheus reads its entities and Grafana posts its alerts to it (1Password item `homeassistant-monitoring`, also in `monitoring`). Mosquitto, through the MQTT integration (set up in the UI) |
 | healthcheck | `apps/healthcheck` → `cluster-healthcheck` | `healthcheck.gemberkoekje.nl` | A static page served by Caddy |
 | kasboek ([README](apps/kasboek/README.md)) | `apps/kasboek` | `kasboek.lan.gemberkoekje.nl` (LAN and Tailscale only, through Caddy; no public route on purpose: bank data) | PostgreSQL. Enable Banking (outbound only, reads the ASN account; the bank sends the browser back to the LAN name). Image from the private repo Gemberkoekje/Kasboek |
 | klaverjas | `apps/klaverjas` | `samenspelers.gemberkoekje.nl` (`klaverjas.gemberkoekje.nl` and `gemberkoekje.nl/klaverjas` redirect there) | PostgreSQL, Mail (SMTP, optional: the shared `mail-secret`) |
 | kluskat | `apps/kluskat` | `kluskat.gemberkoekje.nl` | PostgreSQL |
 | kris | `apps/kris` | `kris.gemberkoekje.nl`, `gemberkoekje.nl/kris` | Nothing: a design mock of a site for all of Kristoffer Zegers' photos and AI images, static files kept in Git (`apps/kris/`, from `Kris/mock/` in projects) and served by Caddy from two generated ConfigMaps: the page, and the stand-in pictures. Those are WebP, because Flux's source-controller leaves `*.jpg`, `*.jpeg`, `*.gif` and `*.png` out of what it fetches from Git |
 | ltr-hud | `apps/ltr-hud` | `ltr-hud.gemberkoekje.nl`, `gemberkoekje.nl/ltr-hud` | NFS volume: static HUD mock pages for Limit Theory Redux, served by Caddy and copied in with `kubectl cp` (not in Git) |
+| mosquitto ([README](apps/mosquitto/README.md)) | `apps/mosquitto` | 192.168.1.237:1883 (LAN and Tailscale), `mosquitto.mosquitto.svc.cluster.local:1883` in the cluster | NFS volume (retained messages), 1Password item `mosquitto-secrets` (its users' passwords). Home Assistant and the LAN devices that speak MQTT (the SenseGuard presence sensor) log in to it |
 | plotboek-generator | `apps/plotboek-generator` | `plotboek.gemberkoekje.nl` | PostgreSQL. A CronJob resets the demo at 04:00 (Amsterdam) |
 | print-manager-test | `apps/print-manager-test` | 192.168.1.233 | NFS volume |
 | spacetraders (API and web UI) | `apps/spacetraders` | LAN only (above) | PostgreSQL. Grafana reads its API (`infrastructure/monitoring`) |

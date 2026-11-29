@@ -3691,3 +3691,123 @@ first.
      its log says what it copied, and the stale-backup alert covers it from then on.
   4. Restart Grafana, so it loads the changed alert rule.
   5. Later: remove the empty folders in `/config/Downloads` and the `.restored-from-snapshot` copy.
+
+## 2026-11-28 — Alerts for a Zeef app losing its download client, and for the NAS share filling
+
+To understand this, read the `zeef` group at the end of
+[infrastructure/monitoring/grafana-alerting-provisioning.yaml](infrastructure/monitoring/grafana-alerting-provisioning.yaml),
+then the two rules after "Node disk filling up" in the same file, with their comments.
+
+- **Why.** qBittorrent lost its settings in gembernode-01's reboot at 2026-11-22 02:02Z (see the
+  entry above). For six days Sonarr, Radarr, Chaptarr and Cleanuparr got a 403 on every call to it,
+  and it copied about 745 GB of torrents onto the `gembernodes-pvcs` share, where PostgreSQL and the
+  backups live (`qbittorrent-config` 41 → 786 GB between 04:00 and 16:00Z). Nothing mailed:
+  - its two kills after the reboot were `Error` (exit 137), not `OOMKilled`, and it never sat in
+    CrashLoopBackOff, so the container rules stayed quiet (rightly: restarts after a reboot are normal);
+  - the error-log rule doesn't watch `zeef`, and can't: the apps log "error" all day when healthy
+    (lines a day: Prowlarr ~370, Radarr 30–100, Chaptarr 40–155, Sonarr 8–90);
+  - no rule read `kubelet_volume_stats_*`; only the nodes' root disks were watched.
+- **Zeef app can't reach its download client** (`zeef-download-client-unreachable`, a new group
+  `zeef`, every 5 minutes, Loki). One alert per container.
+  - **The lines are the failed polls:** Servarr's `DownloadMonitoringService: Unable to retrieve
+    queue and history items from <client>`, whatever the cause (403, refused connection, timeout),
+    and Cleanuparr's `Download client <id> (qBittorrent) is unhealthy`.
+  - **A is how long it has been failing:** the time from the first failed poll in the last 3 hours
+    to the last one, via `label_format ts={{ __timestamp__ | unixEpoch }} | unwrap ts`, max minus min.
+    It fires above 30 minutes, with `for: 5m`. A count per window doesn't work: after a few failures
+    Servarr backs off to one poll an hour (61 minutes apart; one gap of 92), and a restart of
+    qBittorrent or a node makes a burst of a few minutes.
+  - **B** counts the failed polls for the summary. **C** quotes the most frequent of them and of the
+    lines that say why (qBittorrent's 403s, `DownloadClient*Exception`), with Cleanuparr's timestamp
+    cut off. C matches every line A does, so it can't come back empty while A has a result (that
+    makes the rule NoData, and NoData is OK here). On 11-22 it quoted
+    `HttpClient: HTTP Error - Res: HTTP/1.1 [GET] http://qbittorrent.zeef.svc.cluster.local:8080/api/v2/app/webapiVersion: 403.Forbidden`.
+  - `keepFiringFor: 30m` covers a failure that comes and goes. The alert ends about three hours
+    after the last failed poll (2.5 hours for the window, then keepFiringFor).
+- **NAS share filling up** (`nfs-share-filling`, over 85% for 30 minutes) and **NAS share growing
+  fast** (`nfs-share-growing`: `gembernodes-pvcs` grew by more than 50 GB since its lowest point in
+  the last 6 hours, for 10 minutes).
+  - Every volume on an NFS share reports the whole share, so the rules take the fullest reading per
+    share: every `qnap-nfs` volume (joined on `kube_persistentvolumeclaim_info{storageclass}`) is
+    `gembernodes-pvcs`; the PVC `zeef/multimedia` is the Multimedia share. A share is measured
+    while a pod mounts any of its volumes, so no single PVC has to be up.
+  - The growth rule leaves out Multimedia, where downloads land: it grew by up to 350 GB in 6 hours
+    on 2026-11-07. `gembernodes-pvcs` grew by 1.7 GB at most in 6 hours before 11-22, so 50 GB
+    instead of the 100 GB first suggested: 100 GB would have mailed at 03:59, 50 GB at 03:09.
+- **Backtests**, through the API-server proxy, with `for` and `keepFiringFor` replayed: Loki at
+  5-minute steps from 11-06 (the start of its data) to 11-28 13:00, Prometheus at 1-minute steps
+  from 10-29 (30 days).
+  - **Download client:** fires on 11-22 at 02:45 (Cleanuparr), 03:05 (Sonarr, Chaptarr) and 03:10
+    (Radarr), and stays on until the outage ended: qBittorrent was back at 16:41Z on 11-28, and the
+    last failed polls were at 16:08 (Radarr) to 16:37Z (Cleanuparr). From those its condition holds
+    until about 19:10Z, so it would resolve by about 19:40Z. The first mail would have gone at about
+    02:46 on 11-22, 44 minutes after the reboot.
+  - Before 11-22 the qBittorrent hiccups lasted 21 minutes at most (Chaptarr, 11-11 evening, while
+    the API keys were being changed); the restarts on 11-14, 11-15 and 11-18 lasted 0 to 11 minutes.
+    None fired.
+  - **One more alert, on 11-08:** Sonarr from 03:50 to 09:55. Sonarr itself was out of memory (.NET
+    `System.OutOfMemoryException` in its log, under its 768Mi limit, so no container rule saw it),
+    and its polls failed on and off from 01:05 to 07:39. A real fault with the same effect (Sonarr
+    blind to its queue), so it stays in. Without `keepFiringFor` it was three alerts.
+  - **NAS share filling up:** never fired. `gembernodes-pvcs` peaked at 72% on 11-22; Multimedia at
+    63% on 11-06, while the share was 532 GB, before it was resized to 3.4 TB.
+  - **NAS share growing fast:** fires at 03:09 on 11-22, resolves at 19:25, never before.
+  - **The move back** of the 692 GB to the Multimedia share, from 11-28 16:41Z, fires neither NAS
+    rule: `gembernodes-pvcs` shrinks, and Multimedia ends at about 56%.
+- **Gotchas:**
+  - **`min by`, not `max by`, around `min_over_time`.** A restarted container logs to a new stream,
+    and the max of the streams' first lines reset A (seen in the backtest at Sonarr's restart on
+    11-22 09:03 and Chaptarr's new pod on 11-25 10:30).
+  - `__timestamp__` works in `label_format` on this Loki (3.7), so `unwrap` can read a line's time.
+  - `local-path` volumes report their node's root disk in `kubelet_volume_stats_*` (61 GB), which
+    `node-disk-filling` covers.
+  - Chaptarr 0.9.1000 adds "Failed polls for <n>s" to its line; Sonarr and Radarr don't.
+  - Cleanuparr also logs a summary line, `Download client health check completed. 0 healthy, 1
+    unhealthy`. The rule matches the line per client instead, which names the client and the reason.
+  - Chaptarr has two download clients on the same qBittorrent (`qBittorrent`, `qbittorrent MAM`);
+    they make one alert, per container.
+- **Found while looking, not fixed here:** Sonarr's Torznab warnings carry Prowlarr's API key in the
+  URL (`apikey=...`), so it sits in Loki. The rules here don't match those lines.
+- **Checked:** the three queries run on the live Loki and the two on the live Prometheus as written
+  in the file (parsed out of the ConfigMap); right now the Zeef alert's condition holds for all four
+  apps, and the NAS rules read 72% and 36% and no growth. `validate.py` passed its syntax, Flux build,
+  reference and Grafana provisioning checks (20 alert rules); kubeconform isn't installed here and
+  the Helm render needs a Helm repo cache this machine lacks, so CI runs those. A server-side dry run
+  accepted the ConfigMap. Not run in a local Grafana.
+- **After the merge:** Grafana reads alert provisioning only at startup, so run
+  `kubectl -n monitoring rollout restart deployment grafana`. Its log should show no provisioning
+  errors, and the Alerts folder should list 20 rules. If Grafana restarts before about 19:10Z on
+  11-28, "Zeef app can't reach its download client" still sees the outage that ended at 16:41Z: it
+  mails once and resolves by about 19:40Z. After that it stays Normal.
+- **Also fixed in MAP.md:** the PostgreSQL dump runs at 01:00 UTC since 2026-11-22, not 02:00.
+
+## 2026-11-28 — mosquitto: an MQTT broker, for the SenseGuard presence sensor
+
+To understand this, read [apps/mosquitto/README.md](apps/mosquitto/README.md), then
+[apps/mosquitto/deployment.yaml](apps/mosquitto/deployment.yaml) and [mosquitto.conf](apps/mosquitto/mosquitto.conf).
+
+- **Why:** a SONOFF SenseGuard Presence Core 24G (SNWF-06P24, Wi-Fi) on 192.168.1.71. It reaches Home Assistant through
+  Matter or MQTT. Matter would give only presence and illuminance, and needs a Matter server next to Home Assistant with
+  IPv6 on gembernode-01 (the matter.js server's docs call self-run containers unsupported). MQTT, by SONOFF's FAQ, gives
+  more settings and entities, and the broker is an ordinary workload other devices can use too. The user chose MQTT.
+- **How:** Mosquitto in its own namespace `mosquitto` (`restricted`): `home-automation` is privileged and kept for Home
+  Assistant alone. `192.168.1.237:1883` for the LAN, `mosquitto.mosquitto.svc.cluster.local:1883` for Home Assistant.
+  Plain MQTT with a login, no TLS (LAN and Tailscale only); anonymous clients are refused.
+- **Users:** `homeassistant` and `devices`, passwords from the new 1Password item `mosquitto-secrets`. An init container
+  hashes them with `mosquitto_passwd` into a password file on an in-memory emptyDir on every start, so Git holds no
+  hashes and a new password needs only a restart.
+- **Mosquitto 2.1** (`2.1.4-alpine`, the current release): it deprecates `password_file` in favour of the password-file
+  plugin, so the config loads that (`global_plugin`, `plugin_opt_password_file`), as in the plugin's own test config.
+  Mosquitto wants the file owned by its user and not world-readable (a warning now, refused in a later version): the pod
+  runs as 1883:1883 throughout and the init container sets 0600. `mosquitto_passwd` writes a temporary file in `/tmp`,
+  so the init container has an emptyDir there (read-only root filesystem).
+- **Persistence on NFS** (`mosquitto-data`, 256Mi): Home Assistant reads the devices' retained discovery configs at each
+  start, so a broker restart mustn't lose them. Not SQLite, so `qnap-nfs` is fine and the pod isn't tied to a node.
+  `fsGroupChangePolicy: OnRootMismatch` (the PostgreSQL gotcha above).
+- **Not tested here:** the broker wasn't run in this session (building or pulling it was not possible), so the config
+  rests on Mosquitto 2.1.4's man page, image and plugin sources. The first start's log is the check.
+- **Before the merge:** the item `mosquitto-secrets` with `HOMEASSISTANT_PASSWORD` and `DEVICES_PASSWORD`
+  (`openssl rand -hex 32` each; the sensor takes at most 64 characters).
+- **After the merge:** `kubectl -n mosquitto get pods,svc,pvc` shows 1/1 Running, `192.168.1.237` and the PVC Bound; the
+  log has no errors or permission warnings. Then the MQTT integration in Home Assistant and the sensor's MQTT settings
+  (README, "Home Assistant" and "The SenseGuard sensor"); the sensor's entities appear under the MQTT integration.
