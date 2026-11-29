@@ -58,9 +58,21 @@ spec:
       memory: 512Mi
     limits:
       memory: 1Gi
-  # LAN clients (psql, DBeaver) keep 192.168.1.232, the Bitnami server's address: an extra
-  # read-write Service of type LoadBalancer, which MetalLB gives that IP.
   managed:
+    # Roles declared here are created and kept in step by CloudNativePG; the others (the imported
+    # ones, and those made by hand since, like kasboek's) are left alone. The password is the
+    # 1Password item's `password` field; its `username` must equal the role's name.
+    roles:
+      # Grafana's database (grafana-database.yaml, infrastructure/monitoring/grafana-release.yaml).
+      - name: grafana
+        ensure: present
+        login: true
+        # Grafana opens at most 10 (max_open_conn); the rest is room for a rollout.
+        connectionLimit: 20
+        passwordSecret:
+          name: grafana-postgres
+    # LAN clients (psql, DBeaver) keep 192.168.1.232, the Bitnami server's address: an extra
+    # read-write Service of type LoadBalancer, which MetalLB gives that IP.
     services:
       additional:
         - selectorType: rw
