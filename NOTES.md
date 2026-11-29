@@ -3691,6 +3691,35 @@ first.
      its log says what it copied, and the stale-backup alert covers it from then on.
   4. Restart Grafana, so it loads the changed alert rule.
   5. Later: remove the empty folders in `/config/Downloads` and the `.restored-from-snapshot` copy.
+- **The moves back took longer:** about 23 MB/s on average (692 GB at 16:41Z, 75 GB left at
+  00:02Z), so about 8 hours, not 6.
+- **One torrent was never moved back:** `House.of.the.Dragon.S02E08…`, stopped since 11-21 when it
+  reached its seeding goal. Its `.fastresume` was last written on 11-21 and still had
+  `save_path /data/@Downloads/complete/sonarr`, so qBittorrent took the file to be there already,
+  while it sat in `/config/Downloads/sonarr`. Why the move of 11-22 didn't update it is unclear.
+  Moved by hand (`s6-setuidgid abc mv …`); the library has its own copy. To find one like it: once
+  the folder sizes stop shrinking, `find /config/Downloads -type f`, then
+  `grep -l '<file name>' /config/qBittorrent/BT_backup/*` for its torrent.
+- **The QNAP's own 80% warning** (11-29, about 00:00Z) was about a storage pool, while the shares
+  stood at 11% (gembernodes-pvcs) and 47% (Multimedia). Most likely the snapshots from 11-23 on,
+  which still hold the torrents the moves deleted (not checked in Storage & Snapshots). Grafana's
+  rule can't see this: it reads what the shares report, at 85%. Deleting the snapshots of 11-23 to
+  11-29 gives the space back; the one of 11-22 01:00 is from before the reset and holds none of it.
+- **After the merge (2026-11-29):**
+  - 09:12Z: `qBittorrent.conf` and `categories.json` copied aside
+    (`*.before-statefulset-2026-11-29`), then the Deployment scaled to 0. The pod exited in 8
+    seconds; the config still passed the backup job's three checks (qBittorrent only added
+    `Cookies=@Invalid()` on exit).
+  - Merged at 09:13Z; `flux reconcile kustomization apps --with-source`. 09:15Z: `qbittorrent-0`
+    ready 21 seconds after it started, on the same config. Flux left the Deployment (it still carried
+    `reconcile=disabled`); deleted by hand.
+  - The first backup job copied both files to `qbittorrent/20261129-091553`. Grafana, restarted
+    with `rollout restart` at 09:16Z, provisioned its alerting without errors.
+  - Chaptarr: "responded after 270.0s of failed polls", for both clients. No qBittorrent errors in
+    Sonarr, Radarr or Cleanuparr since. The 3½ minutes down were too short for "Zeef app can't
+    reach its download client" (30 minutes).
+  - Still to do: the empty folders in `/config/Downloads`, the `.restored-from-snapshot` and
+    `.before-statefulset` copies, the log path in the WebUI, and the snapshots on the QNAP.
 
 ## 2026-11-28 — Alerts for a Zeef app losing its download client, and for the NAS share filling
 
