@@ -3996,7 +3996,9 @@ To understand this, read the `kasboek` group at the end of
 - **Before the merge:** the 1Password item `kasboek-monitoring` with `KASBOEK_METRICS_TOKEN` (`openssl rand -hex 32`).
 - **The image, in the same change:** `09210c89` → `9d48d737`, the merge of Gemberkoekje/Kasboek#4 (`/metrics`).
 - **After the merge:** the pod restarts once (Recreate) on the new image; `/metrics` answers 404 until the item
-  `kasboek-monitoring` exists and the pod has started after it. Grafana's Alerting → Notification policies shows
-  the route with `kasboek-morning` (if Grafana doesn't start, provisioning failed: check its log). Then: the
+  `kasboek-monitoring` exists and the pod has started after it. Grafana reads alert provisioning only at startup,
+  so run `kubectl -n monitoring rollout restart deployment grafana` (left out of this entry at first; added
+  after the merge). Its log should show no provisioning errors, the Alerts folder should list 21 rules, and
+  Alerting → Notification policies the route with `kasboek-morning`. Then: the
   `kasboek` target is up in Prometheus, `kasboek_burndown_difference_euros` in Grafana's Explore matches the
   dashboard's "€ x boven/onder de lijn", and `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
