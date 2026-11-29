@@ -3994,9 +3994,9 @@ To understand this, read the `kasboek` group at the end of
 - **Gotcha:** in the annotations, compare `$values.X.Value` with `0.0` and `1.0`: it is a float, and Go's
   templates refuse to compare a float with an int.
 - **Before the merge:** the 1Password item `kasboek-monitoring` with `KASBOEK_METRICS_TOKEN` (`openssl rand -hex 32`).
-- **After the merge:** the Kasboek image with `/metrics` comes from its own pull request; until its tag is bumped
-  in `apps/kasboek/deployment.yaml`, the `kasboek` target is down (the old image sends `/metrics` to its sign-in
-  page) and the rule sees no data, which is OK. Grafana's Alerting → Notification policies shows the route with
-  `kasboek-morning` (provisioning failed if Grafana doesn't start: check its log). Then: the target is up,
-  `kasboek_burndown_difference_euros` in Grafana's Explore matches the dashboard's "€ x boven/onder de lijn", and
-  `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
+- **The image, in the same change:** `09210c89` → `9d48d737`, the merge of Gemberkoekje/Kasboek#4 (`/metrics`).
+- **After the merge:** the pod restarts once (Recreate) on the new image; `/metrics` answers 404 until the item
+  `kasboek-monitoring` exists and the pod has started after it. Grafana's Alerting → Notification policies shows
+  the route with `kasboek-morning` (if Grafana doesn't start, provisioning failed: check its log). Then: the
+  `kasboek` target is up in Prometheus, `kasboek_burndown_difference_euros` in Grafana's Explore matches the
+  dashboard's "€ x boven/onder de lijn", and `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
