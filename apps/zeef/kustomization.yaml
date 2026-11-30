@@ -20,3 +20,12 @@ resources:
   - audiobookrequest.yaml
   - chaptarr.yaml
   - sqlite-backup.yaml
+
+# Content-hashed name, so a change to the file restarts AudioBookRequest (a subPath mount never
+# updates in place).
+configMapGenerator:
+  # ABR 2.0.1's app/internal/chaptarr/client.py plus our fix for books Chaptarr already has
+  # (audiobookrequest.yaml explains the mount). Drop it once an ABR release includes the fix.
+  - name: audiobookrequest-chaptarr-client
+    files:
+      - client.py=audiobookrequest-chaptarr-client.py

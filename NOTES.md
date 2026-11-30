@@ -4000,3 +4000,30 @@ To understand this, read the `kasboek` group at the end of
   the route with `kasboek-morning` (if Grafana doesn't start, provisioning failed: check its log). Then: the
   `kasboek` target is up in Prometheus, `kasboek_burndown_difference_euros` in Grafana's Explore matches the
   dashboard's "€ x boven/onder de lijn", and `curl -sI https://kasboek.lan.gemberkoekje.nl/metrics` is a 404.
+
+## 2026-11-30 — AudioBookRequest: a request for a book Chaptarr already has is monitored and searched
+
+- **What was wrong:** ABR showed 63 of its 69 requests as "fulfilled", yet Audiobookshelf held only the 5
+  books on disk. ABR hands a request to Chaptarr with `POST /api/v1/book` and marks it fulfilled on the answer.
+  Adding an author also adds their whole bibliography to Chaptarr, unmonitored. A request for one of those
+  books is posted again; Chaptarr answers 201 but only refreshes the author. The book stays unmonitored and
+  is never searched, so only the first request per author worked. The 2026-11-25 Discworld batch left 43
+  books like that (book lookup returns them with their Chaptarr `id`; ABR's log shows 201 for each).
+- **Fix:** our copy of ABR's `app/internal/chaptarr/client.py`
+  ([apps/zeef/audiobookrequest-chaptarr-client.py](apps/zeef/audiobookrequest-chaptarr-client.py)),
+  mounted over the image's file from a `configMapGenerator` ConfigMap (content-hashed, so a change restarts
+  the pod). When the lookup returns a book Chaptarr already has, ABR now runs `PUT /api/v1/book/monitor`, then
+  reads the book back and, only if it is monitored, sends a `BookSearch` command. If Chaptarr doesn't monitor
+  it, the request fails visibly (not fulfilled, failure notification) instead of passing silently. New
+  authors' books still go through `POST /book` as before.
+- **Base:** the file is ABR 2.0.1's, which is identical to upstream `main` (and 2.0.3) apart from the fix.
+  When an ABR release includes the fix, drop the mount, the volume and the generator entry; otherwise the
+  mount keeps shadowing upstream's file.
+- **Tested:** upstream's test suite on the patched file (`tests/test_chaptarr.py`: 11 of 12 pass, 2 of them
+  new; the one failure, `test_chaptarr_settings_page`, fails the same without the change, on Windows),
+  ruff and basedpyright clean. The two new tests fail on the unpatched file. `kubectl kustomize apps/zeef`
+  renders the ConfigMap and the Deployment points at its hashed name; server-side dry run passes. Not run:
+  the patched code against the live Chaptarr (it would start a real search).
+- **Not fixed by this:** requests already marked fulfilled stay as they are (re-hand them to Chaptarr once
+  this is live). And Chaptarr itself never re-searches missing books (its only scheduled search is RSS); that
+  is Cleanuparr's Seeker, where Chaptarr isn't switched on yet.
