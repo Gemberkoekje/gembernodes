@@ -108,6 +108,14 @@ spec:
             # used, and a non-root process can't create it in /. Nothing is kept in it.
             - name: config
               mountPath: /config
+            # Our fix to ABR's Chaptarr client, over the image's copy: a request for a book Chaptarr
+            # already has is monitored and searched, instead of re-posted (which Chaptarr answers
+            # 201 but ignores). See audiobookrequest-chaptarr-client.py. Remove this mount and
+            # the configMapGenerator entry once an ABR release has the fix.
+            - name: chaptarr-client
+              mountPath: /app/app/internal/chaptarr/client.py
+              subPath: client.py
+              readOnly: true
           resources:
             requests:
               cpu: 50m
@@ -119,6 +127,9 @@ spec:
         - name: config
           emptyDir:
             sizeLimit: 64Mi
+        - name: chaptarr-client
+          configMap:
+            name: audiobookrequest-chaptarr-client
 ---
 # LAN and tailnet only, on the shared 192.168.1.234 (the router forwards nothing to it).
 # Friendly name audiobookrequest.lan.gemberkoekje.nl.
