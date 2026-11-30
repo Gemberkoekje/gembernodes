@@ -16,11 +16,46 @@ default_config:
 recorder:
   db_url: !env_var RECORDER_DB_URL
   purge_keep_days: 14
+  # Grafana's heartbeat (below) changes every 5 or 6 minutes and would fill the logbook. Its state
+  # survives a restart without the recorder; binary_sensor.grafana_alerting keeps the history.
+  exclude:
+    entities:
+      - sensor.grafana_heartbeat
 
 # Every entity's current state for Prometheus, at /api/prometheus. Only with a token: Prometheus
 # scrapes it with one of a Home Assistant user of its own (README.md, "Monitoring"). A wrong token
 # counts as a failed login, so five in a row ban Prometheus's address (ip_bans.yaml).
 prometheus:
+
+# The Grafana watchdog. Grafana is the only thing that sends alerts, so when it is down nothing
+# says so (2026-11-29: hours stuck starting, unnoticed). It sends a heartbeat every 5 or 6 minutes,
+# an alert that always fires (infrastructure/monitoring/grafana-alerting-provisioning.yaml, rule
+# group watchdog), to a webhook of its own here; the automation "Grafana watchdog" below warns when
+# none has come for 15 minutes. That ID is the alerts' GRAFANA_WEBHOOK_ID plus "-heartbeat"
+# (deployment.yaml builds it), so without the 1Password item the two sides differ and it warns.
+template:
+  # The time the last heartbeat arrived. Restored after a restart.
+  - triggers:
+      - trigger: webhook
+        webhook_id: !env_var GRAFANA_HEARTBEAT_WEBHOOK_ID not-configured-heartbeat
+        allowed_methods: [POST]
+        local_only: true
+    sensor:
+      - name: Grafana heartbeat
+        unique_id: grafana_heartbeat
+        device_class: timestamp
+        state: "{{ now().isoformat() }}"
+  # On (Problem) after 15 minutes without a heartbeat. Measured from last_changed, which is the last
+  # heartbeat or, after a restart, the moment the restored state came back: so a restart of Home
+  # Assistant gives Grafana 15 minutes to be heard from again, instead of warning about the time
+  # Home Assistant itself was away. A template with now() is evaluated every minute.
+  - binary_sensor:
+      - name: Grafana alerting
+        unique_id: grafana_alerting
+        device_class: problem
+        state: >-
+          {% set heartbeat = states.sensor.grafana_heartbeat %}
+          {{ heartbeat is not none and now() - heartbeat.last_changed > timedelta(minutes=15) }}
 
 # Grafana's alerts (infrastructure/monitoring) as a notification here and on the phone, cleared or
 # replaced when they resolve. Grafana posts each alert notification to this webhook. Its ID is a
@@ -89,6 +124,64 @@ automation git:
                   tag: "{{ key }}"
                   clickAction: "{{ link }}"
                   url: "{{ link }}"
+
+  # The Grafana watchdog (template: above): a notification here and a push to every phone when
+  # Grafana's heartbeat stops, and "back" when it returns. After a restart of Home Assistant while
+  # Grafana is still silent, it warns again 15 minutes later (the notification here doesn't survive
+  # a restart). The phone keeps one notification for it: the same tag replaces the warning.
+  - id: grafana_watchdog
+    alias: Grafana watchdog
+    description: >-
+      Warns here and on the phone when Grafana's heartbeat stops: Grafana is down or can't start, or
+      its alerts no longer go out. Kept in Git: apps/home-assistant/configuration.yaml in gembernodes.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.grafana_alerting
+        to: "on"
+        id: silent
+      - trigger: state
+        entity_id: binary_sensor.grafana_alerting
+        from: "on"
+        to: "off"
+        id: back
+    actions:
+      # One template: a variable holding a datetime would reach the next one as text.
+      - variables:
+          last_heard: >-
+            {% set last = states('sensor.grafana_heartbeat') | as_datetime(none) %}
+            {{ 'The last one came at ' ~ as_local(last).strftime('%H:%M on %d-%m') ~ '.'
+               if last else 'None has ever arrived.' }}
+      - if: "{{ trigger.id == 'silent' }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: grafana_watchdog
+              title: Grafana's alerting is down
+              message: |-
+                No heartbeat from Grafana for 15 minutes. {{ last_heard }}
+
+                Grafana is down or can't start, or its alerts no longer go out. Until it is fixed, no alert reaches you, by email or here.
+
+                `kubectl -n monitoring get pods`, and its log: `kubectl -n monitoring logs deploy/grafana --all-containers`
+          - action: notify.notify
+            continue_on_error: true
+            data:
+              title: Grafana's alerting is down
+              message: "No heartbeat from Grafana for 15 minutes: no alert reaches you until it is fixed. {{ last_heard }}"
+              data:
+                tag: grafana_watchdog
+        else:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: grafana_watchdog
+          - action: notify.notify
+            continue_on_error: true
+            data:
+              title: Grafana's alerting is back
+              message: Grafana's heartbeat arrives again, so its alerts go out again.
+              data:
+                tag: grafana_watchdog
 
 automation: !include automations.yaml
 script: !include scripts.yaml
