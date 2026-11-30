@@ -4032,3 +4032,38 @@ To understand this, read the `kasboek` group at the end of
 - **Not fixed by this:** requests already marked fulfilled stay as they are (re-hand them to Chaptarr once
   this is live). And Chaptarr itself never re-searches missing books (its only scheduled search is RSS); that
   is Cleanuparr's Seeker, where Chaptarr isn't switched on yet.
+
+## 2026-11-30 — Chaptarr: RSS sync off, after every sync ran out of memory
+
+To understand this, read the comment on the `resources` of the `chaptarr` container in
+[apps/zeef/chaptarr.yaml](apps/zeef/chaptarr.yaml), then the entry "Chaptarr: memory limit 1Gi → 2Gi"
+(2026-11-28) and the AudioBookRequest entry above.
+
+- **What happened:** from 09:09Z Chaptarr hung. Its UI and API timed out (`/ping` readiness failures,
+  Kestrel's "thread pool starvation" warnings, `GET /api/v1/queue` failing), the CPU stayed at its 1-core
+  limit for the length of each sync, and the process crashed twice (about 09:55Z and at 10:25Z, reason
+  `Error`, not `OOMKilled`). Between syncs it answered again.
+- **Why:** an RSS sync (every 15 minutes, 900–1,000 releases from 12 indexers) maps every release onto the
+  library (`DownloadDecisionMaker.PrepareRssMappings` → `EditionFtsRepository.RecallBooks`) and loads the
+  candidate books with their `Chapters` column. Between 08:56Z and 09:08Z Chaptarr imported about 25 of the
+  re-handed Discworld requests (entry above), several of them split into many files (Maskerade 120, Thief
+  of Time 137). The sync at 08:54Z (1,014 releases) finished in 15 seconds; the one at 09:09Z (986) ran out
+  of the .NET heap (75% of the 2Gi limit, about 1.5 GiB): `System.OutOfMemoryException` under "Couldn't
+  map RSS release", also in the parsing of the `Chapters` column. Every sync after it did the same; the one
+  at 10:58Z peaked at 1.74 GiB with 32 failed mappings. Overnight, before the imports, the syncs already
+  held about 1.1 GiB. Docker Hub has nothing newer than 0.9.1000.
+- **What RSS was worth:** 1,942 RSS syncs in 21 days (Loki), one of which grabbed a release (11-28,
+  17:17Z). The books come from searches: ABR's requests, adding an author, manual searches.
+- **The change:** RSS Sync Interval 0 in Chaptarr (Settings → Indexers → Options), set by hand at about
+  11:10Z. The setting lives in `chaptarr.db`, not in the manifests. Read back with `sqlite3 -readonly`:
+  `Config.rsssyncinterval` is 0 and `ScheduledTasks` has `RssSyncCommand` at interval 0; the last sync ran
+  at 11:05Z. In the repo only the comment on the limit changes; the limit stays 2Gi.
+- **What it costs:** Chaptarr now has no scheduled search at all (its only one was RSS, see the entry
+  above). A wanted book that isn't on an indexer when it's requested stays missing until someone searches
+  (Wanted → Missing) or Cleanuparr's Seeker is switched on for Chaptarr. A book search is small: about 10
+  releases per book this morning.
+- **Not measured:** whether a large import batch alone comes near 2Gi. This morning's imports overlapped
+  with the RSS syncs.
+- **To check:** no "Starting RSS Sync" in Chaptarr's log after 11:05Z, and over the next days no restarts,
+  no `OutOfMemoryException`, and no more of the readiness probe failures (353 between 11-28 22:12Z and
+  11-30 10:45Z).
