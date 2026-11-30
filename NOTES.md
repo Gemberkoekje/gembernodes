@@ -4087,3 +4087,98 @@ and "Monitoring" in [apps/home-assistant/README.md](apps/home-assistant/README.m
   States shows `sensor.grafana_heartbeat` updating every 5 or 6 minutes and `binary_sensor.grafana_alerting`
   `off`; Grafana's alert list shows Grafana heartbeat firing, and Notification policies the Heartbeat route first.
   Without that restart Home Assistant warns 15 minutes after its own start, "None has ever arrived".
+
+## 2026-11-30 — AudioBookRequest: a request for a book Chaptarr already has is monitored and searched
+
+- **What was wrong:** ABR showed 63 of its 69 requests as "fulfilled", yet Audiobookshelf held only the 5
+  books on disk. ABR hands a request to Chaptarr with `POST /api/v1/book` and marks it fulfilled on the answer.
+  Adding an author also adds their whole bibliography to Chaptarr, unmonitored. A request for one of those
+  books is posted again; Chaptarr answers 201 but only refreshes the author. The book stays unmonitored and
+  is never searched, so only the first request per author worked. The 2026-11-25 Discworld batch left 43
+  books like that (book lookup returns them with their Chaptarr `id`; ABR's log shows 201 for each).
+- **Fix:** our copy of ABR's `app/internal/chaptarr/client.py`
+  ([apps/zeef/audiobookrequest-chaptarr-client.py](apps/zeef/audiobookrequest-chaptarr-client.py)),
+  mounted over the image's file from a `configMapGenerator` ConfigMap (content-hashed, so a change restarts
+  the pod). When the lookup returns a book Chaptarr already has, ABR now runs `PUT /api/v1/book/monitor`, then
+  reads the book back and, only if it is monitored, sends a `BookSearch` command. If Chaptarr doesn't monitor
+  it, the request fails visibly (not fulfilled, failure notification) instead of passing silently. New
+  authors' books still go through `POST /book` as before.
+- **Base:** the file is ABR 2.0.1's, which is identical to upstream `main` (and 2.0.3) apart from the fix.
+  When an ABR release includes the fix, drop the mount, the volume and the generator entry; otherwise the
+  mount keeps shadowing upstream's file.
+- **Tested:** upstream's test suite on the patched file (`tests/test_chaptarr.py`: 11 of 12 pass, 2 of them
+  new; the one failure, `test_chaptarr_settings_page`, fails the same without the change, on Windows),
+  ruff and basedpyright clean. The two new tests fail on the unpatched file. `kubectl kustomize apps/zeef`
+  renders the ConfigMap and the Deployment points at its hashed name; server-side dry run passes.
+- **Live test after the merge (2026-11-30):** the new pod (rolled out ~2 minutes after the merge) loads the
+  mounted file. The Making Money request (ASIN B002V0Q7KE, Chaptarr book 420, unmonitored) handed over
+  again with ABR's own `start_chaptarr_download`, in the pod: ABR logged "existing book monitored and
+  searched"; Chaptarr showed the book monitored, searched it at once (12 indexers, 11 releases), sent one
+  from Knaben to qBittorrent (956 MB), imported 72 files to `Audiobooks/Terry Pratchett/Making Money - Full
+  Cast/` at 09:50, and Audiobookshelf listed it within 10 seconds. Request to library: about 3½ minutes.
+- **Not fixed by this:** requests already marked fulfilled stay as they are (re-hand them to Chaptarr once
+  this is live). And Chaptarr itself never re-searches missing books (its only scheduled search is RSS); that
+  is Cleanuparr's Seeker, where Chaptarr isn't switched on yet.
+
+## 2026-11-30 — Chaptarr: RSS sync off, after every sync ran out of memory
+
+To understand this, read the comment on the `resources` of the `chaptarr` container in
+[apps/zeef/chaptarr.yaml](apps/zeef/chaptarr.yaml), then the entry "Chaptarr: memory limit 1Gi → 2Gi"
+(2026-11-28) and the AudioBookRequest entry above.
+
+- **What happened:** from 09:09Z Chaptarr hung. Its UI and API timed out (`/ping` readiness failures,
+  Kestrel's "thread pool starvation" warnings, `GET /api/v1/queue` failing), the CPU stayed at its 1-core
+  limit for the length of each sync, and the process crashed twice (about 09:55Z and at 10:25Z, reason
+  `Error`, not `OOMKilled`). Between syncs it answered again.
+- **Why:** an RSS sync (every 15 minutes, 900–1,000 releases from 12 indexers) maps every release onto the
+  library (`DownloadDecisionMaker.PrepareRssMappings` → `EditionFtsRepository.RecallBooks`) and loads the
+  candidate books with their `Chapters` column. Between 08:56Z and 09:08Z Chaptarr imported about 25 of the
+  re-handed Discworld requests (entry above), several of them split into many files (Maskerade 120, Thief
+  of Time 137). The sync at 08:54Z (1,014 releases) finished in 15 seconds; the one at 09:09Z (986) ran out
+  of the .NET heap (75% of the 2Gi limit, about 1.5 GiB): `System.OutOfMemoryException` under "Couldn't
+  map RSS release", also in the parsing of the `Chapters` column. Every sync after it did the same; the one
+  at 10:58Z peaked at 1.74 GiB with 32 failed mappings. Overnight, before the imports, the syncs already
+  held about 1.1 GiB. Docker Hub has nothing newer than 0.9.1000.
+- **What RSS was worth:** 1,942 RSS syncs in 21 days (Loki), one of which grabbed a release (11-28,
+  17:17Z). The books come from searches: ABR's requests, adding an author, manual searches.
+- **The change:** RSS Sync Interval 0 in Chaptarr (Settings → Indexers → Options), set by hand at about
+  11:10Z. The setting lives in `chaptarr.db`, not in the manifests. Read back with `sqlite3 -readonly`:
+  `Config.rsssyncinterval` is 0 and `ScheduledTasks` has `RssSyncCommand` at interval 0; the last sync ran
+  at 11:05Z. In the repo only the comment on the limit changes; the limit stays 2Gi.
+- **What it costs:** Chaptarr now has no scheduled search at all (its only one was RSS, see the entry
+  above). A wanted book that isn't on an indexer when it's requested stays missing until someone searches
+  (Wanted → Missing) or Cleanuparr's Seeker is switched on for Chaptarr. A book search is small: about 10
+  releases per book this morning.
+- **Not measured:** whether a large import batch alone comes near 2Gi. This morning's imports overlapped
+  with the RSS syncs.
+- **To check:** no "Starting RSS Sync" in Chaptarr's log after 11:05Z, and over the next days no restarts,
+  no `OutOfMemoryException`, and no more of the readiness probe failures (353 between 11-28 22:12Z and
+  11-30 10:45Z).
+
+## 2026-11-30 — Dependabot: four patch bumps merged; the postgres clients follow the server's major
+
+To understand this, read the `postgres` rule in the `ignore:` block of
+[.github/dependabot.yml](.github/dependabot.yml), then the comment above the image in
+[infrastructure/postgresql-backup/backup-cronjob.yaml](infrastructure/postgresql-backup/backup-cronjob.yaml).
+
+- **Merged** (CI green, release notes read; Flux applied them at about 11:20Z): dockhand v1.0.59 (#296),
+  Home Assistant 2026.11.3 (#297), Cleanuparr 2.11.3 (#298) and the lan-proxy restart job's kubectl
+  v1.37.3 (#300). The three Deployments rolled out and run. Home Assistant's only error is the known
+  habluetooth one.
+- **#295 (postgres 17/18 → 19) is closed** in favour of this change.
+  - The init containers only run `pg_isready` (Grafana's runs `psql`), so their version hardly matters.
+    But the PR also moved the nightly `pg_dumpall` to 19, against an 18.6 server. A newer client can dump
+    an older server, but PostgreSQL only promises that a dump loads into the same or a newer major, and a
+    restore goes into the 18 server.
+  - So every `postgres` image is now on the server's major, 18. The eleven init containers on 17 move up.
+    The backup job and Home Assistant's init container were already on 18.
+  - Dependabot skips postgres majors. With the floating `18-alpine` tag it has nothing else to offer for
+    postgres.
+  - **When the Cluster moves to 19,** bump all thirteen `image: postgres:` lines in the same change.
+- **#299 (Recyclarr 9.0.0) is left open:** a major release in which the image runs a server instead of one
+  command and exiting, which is what the CronJob relies on. It's being looked at separately.
+- **On merge:** eleven Deployments restart, because the init container is part of the pod template:
+  armabotcs, curatool, spacetraders-api, Grafana, and Zeef's AudioBookRequest, Bazarr, Cleanuparr,
+  Prowlarr, Radarr, Seerr and Sonarr. Each waits for PostgreSQL as before.
+- **Checked:** the edited YAML parses, and CI's `validate.py` and `check_images.py` run on the pull
+  request.

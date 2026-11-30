@@ -24,7 +24,7 @@ spec:
       enableServiceLinks: false
       initContainers:
         - name: wait-for-postgres
-          image: postgres:17-alpine
+          image: postgres:18-alpine
           command:
             - sh
             - -c
@@ -41,7 +41,7 @@ spec:
               memory: 64Mi
       containers:
         - name: cleanuparr
-          image: ghcr.io/cleanuparr/cleanuparr:2.11.1
+          image: ghcr.io/cleanuparr/cleanuparr:2.11.3
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
