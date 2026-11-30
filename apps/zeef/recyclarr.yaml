@@ -13,7 +13,7 @@ metadata:
   namespace: zeef
 data:
   recyclarr.yml: |
-    # yaml-language-server: $schema=https://schemas.recyclarr.dev/v8/config-schema.json
+    # yaml-language-server: $schema=https://schemas.recyclarr.dev/v9/config-schema.json
     sonarr:
       series:
         base_url: http://sonarr.zeef.svc.cluster.local:8989
@@ -127,10 +127,15 @@ spec:
           enableServiceLinks: false
           containers:
             - name: recyclarr
-              image: ghcr.io/recyclarr/recyclarr:8.8.1
+              image: ghcr.io/recyclarr/recyclarr:9.0.0
               imagePullPolicy: IfNotPresent
-              # The image's entrypoint runs the given command once instead of its cron daemon.
-              args: ["sync"]
+              # Since Recyclarr 9 the image runs a long-lived server (HTTP API, its own schedule)
+              # and refuses CLI commands as container arguments, so a bare "sync" exits 1. The
+              # recyclarr CLI still runs one sync and exits: with RECYCLARR_SERVER_URL empty (the
+              # image points it at its own server) it starts a private server for this one command,
+              # with an in-memory database and no schedule, and exits with the sync's status. The
+              # entrypoint passes "recyclarr ..." through, so tini stays PID 1.
+              args: ["recyclarr", "sync"]
               securityContext:
                 runAsNonRoot: true
                 allowPrivilegeEscalation: false
@@ -139,10 +144,15 @@ spec:
               env:
                 - name: TZ
                   value: Europe/Amsterdam
+                - name: RECYCLARR_SERVER_URL
+                  value: ""
                 - name: RECYCLARR_CONFIG_DIR
                   value: /config
+                # Logs, the guide clones and the state directory all go to the /work emptyDir.
                 - name: RECYCLARR_DATA_DIR
                   value: /work
+                - name: RECYCLARR_STATE_DIR
+                  value: /work/state
                 - name: SONARR_API_KEY
                   valueFrom:
                     secretKeyRef:
@@ -154,7 +164,8 @@ spec:
                       name: zeef-stack
                       key: RADARR__AUTH__APIKEY
               volumeMounts:
-                # /config stays writable (an emptyDir); only recyclarr.yml comes from the ConfigMap.
+                # /config is an emptyDir holding only recyclarr.yml from the ConfigMap. Recyclarr 9
+                # creates no configs/, includes/ or settings.yml; it reads recyclarr.yml at the root.
                 - name: config
                   mountPath: /config
                 - name: config-file
