@@ -4068,6 +4068,34 @@ To understand this, read the comment on the `resources` of the `chaptarr` contai
   no `OutOfMemoryException`, and no more of the readiness probe failures (353 between 11-28 22:12Z and
   11-30 10:45Z).
 
+## 2026-11-30 — Dependabot: four patch bumps merged; the postgres clients follow the server's major
+
+To understand this, read the `postgres` rule in the `ignore:` block of
+[.github/dependabot.yml](.github/dependabot.yml), then the comment above the image in
+[infrastructure/postgresql-backup/backup-cronjob.yaml](infrastructure/postgresql-backup/backup-cronjob.yaml).
+
+- **Merged** (CI green, release notes read; Flux applied them at about 11:20Z): dockhand v1.0.59 (#296),
+  Home Assistant 2026.11.3 (#297), Cleanuparr 2.11.3 (#298) and the lan-proxy restart job's kubectl
+  v1.37.3 (#300). The three Deployments rolled out and run. Home Assistant's only error is the known
+  habluetooth one.
+- **#295 (postgres 17/18 → 19) is closed** in favour of this change.
+  - The init containers only run `pg_isready` (Grafana's runs `psql`), so their version hardly matters.
+    But the PR also moved the nightly `pg_dumpall` to 19, against an 18.6 server. A newer client can dump
+    an older server, but PostgreSQL only promises that a dump loads into the same or a newer major, and a
+    restore goes into the 18 server.
+  - So every `postgres` image is now on the server's major, 18. The eleven init containers on 17 move up.
+    The backup job and Home Assistant's init container were already on 18.
+  - Dependabot skips postgres majors. With the floating `18-alpine` tag it has nothing else to offer for
+    postgres.
+  - **When the Cluster moves to 19,** bump all thirteen `image: postgres:` lines in the same change.
+- **#299 (Recyclarr 9.0.0) is left open:** a major release in which the image runs a server instead of one
+  command and exiting, which is what the CronJob relies on. It's being looked at separately.
+- **On merge:** eleven Deployments restart, because the init container is part of the pod template:
+  armabotcs, curatool, spacetraders-api, Grafana, and Zeef's AudioBookRequest, Bazarr, Cleanuparr,
+  Prowlarr, Radarr, Seerr and Sonarr. Each waits for PostgreSQL as before.
+- **Checked:** the edited YAML parses, and CI's `validate.py` and `check_images.py` run on the pull
+  request.
+
 ## 2026-11-30 — Recyclarr 9: the CronJob runs the CLI, which starts a private server per run
 
 To understand this, read the comment above `args` in [apps/zeef/recyclarr.yaml](apps/zeef/recyclarr.yaml),
