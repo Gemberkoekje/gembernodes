@@ -4022,8 +4022,13 @@ To understand this, read the `kasboek` group at the end of
 - **Tested:** upstream's test suite on the patched file (`tests/test_chaptarr.py`: 11 of 12 pass, 2 of them
   new; the one failure, `test_chaptarr_settings_page`, fails the same without the change, on Windows),
   ruff and basedpyright clean. The two new tests fail on the unpatched file. `kubectl kustomize apps/zeef`
-  renders the ConfigMap and the Deployment points at its hashed name; server-side dry run passes. Not run:
-  the patched code against the live Chaptarr (it would start a real search).
+  renders the ConfigMap and the Deployment points at its hashed name; server-side dry run passes.
+- **Live test after the merge (2026-11-30):** the new pod (rolled out ~2 minutes after the merge) loads the
+  mounted file. The Making Money request (ASIN B002V0Q7KE, Chaptarr book 420, unmonitored) handed over
+  again with ABR's own `start_chaptarr_download`, in the pod: ABR logged "existing book monitored and
+  searched"; Chaptarr showed the book monitored, searched it at once (12 indexers, 11 releases), sent one
+  from Knaben to qBittorrent (956 MB), imported 72 files to `Audiobooks/Terry Pratchett/Making Money - Full
+  Cast/` at 09:50, and Audiobookshelf listed it within 10 seconds. Request to library: about 3½ minutes.
 - **Not fixed by this:** requests already marked fulfilled stay as they are (re-hand them to Chaptarr once
   this is live). And Chaptarr itself never re-searches missing books (its only scheduled search is RSS); that
   is Cleanuparr's Seeker, where Chaptarr isn't switched on yet.
