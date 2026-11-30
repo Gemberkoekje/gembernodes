@@ -33,7 +33,7 @@ spec:
     # psql's own error (a wrong password, a missing database) shows in this container's log.
     extraInitContainers:
       - name: wait-for-postgres
-        image: postgres:17-alpine
+        image: postgres:19-alpine
         command:
           - sh
           - -c
