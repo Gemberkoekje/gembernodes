@@ -4067,3 +4067,44 @@ To understand this, read the comment on the `resources` of the `chaptarr` contai
 - **To check:** no "Starting RSS Sync" in Chaptarr's log after 11:05Z, and over the next days no restarts,
   no `OutOfMemoryException`, and no more of the readiness probe failures (353 between 11-28 22:12Z and
   11-30 10:45Z).
+
+## 2026-11-30 — Recyclarr 9: the CronJob runs the CLI, which starts a private server per run
+
+To understand this, read the comment above `args` in [apps/zeef/recyclarr.yaml](apps/zeef/recyclarr.yaml),
+then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
+
+- **Why #299 couldn't go in as it was:** Dependabot's bump 8.8.1 → 9.0.0 only changed the tag, and CI
+  only checks manifests and that the tag exists. Recyclarr 9's image runs a long-lived server (HTTP API on
+  7982, health and metrics on 7983, its own sync schedule), and its `entrypoint.sh` refuses v8-style
+  container arguments. Our `args: ["sync"]` would print a pointer to `docker exec` and exit 1, so every
+  nightly run would have failed.
+- **The change:** the CronJob stays. It runs `args: ["recyclarr", "sync"]` with `RECYCLARR_SERVER_URL`
+  set to an empty string.
+  - The image sets that variable to its own server (`http://127.0.0.1:7982`), so that `docker exec` talks
+    to it. With it empty and no `cli.yml`, the CLI starts `recyclarr-server --ephemeral=true` as a child
+    process, with a one-time API key, an in-memory database and no schedule. It syncs through it, stops
+    it and exits with the sync's status. Source: Recyclarr's ADR-010 and `ServerConnectionFactory`.
+  - The entrypoint passes anything that doesn't start with a CLI verb through to `exec`, so tini stays
+    PID 1 and reaps the child server.
+  - `RECYCLARR_STATE_DIR=/work/state`: logs, the guide clones and the state all go to the `/work`
+    emptyDir. As before, nothing survives a run. Every run takes over the existing custom formats and
+    profiles by name ("already existed … Recyclarr now manages it"). That was a warning in 8.x and is an
+    info line now, about 125 of them per run.
+  - `/config` holds only `recyclarr.yml`. 9.0 no longer creates `configs/`, `includes/` or `settings.yml`,
+    and it still reads `recyclarr.yml` from the root of the config directory. The schema comment points
+    at `v9`.
+- **Not chosen: a Deployment or the new official Helm chart.** Both run the server all day for a sync
+  that takes seconds. They need an API key of at least 32 characters (a new 1Password field), a PVC for
+  the state directory (`server.db`), and for the chart a HelmRelease. Switch to the chart if a later
+  version drops the one-shot path.
+- **Other breaking changes, checked:**
+  - The stricter sync (unknown custom format, CF group skip, quality or profile `trash_id` now fails)
+    passes with our config against the current guide. No diagnostics were printed.
+  - SSE4.2/POPCNT: all three nodes are Haswell i3s (4130, 4160) and have both flags.
+  - `RECYCLARR_CREATE_CONFIG`, `RECYCLARR_LOG_LEVEL` and `CRON_SCHEDULE` were never set here.
+- **Tested** with a throwaway Job in `zeef` (the CronJob's template with the 9.0.0 image, then deleted):
+  - `recyclarr sync --preview` against the live Sonarr and Radarr: exit 0, "Instance movies/series finished
+    with status Succeeded; changes: none". It ran 31 s including the image pull, within the 384Mi limit.
+  - `--instance doesnotexist`: exit 1, so the Job fails, as a failed sync should.
+- **After the merge:** run it once (`kubectl -n zeef create job --from=cronjob/recyclarr recyclarr-manual`)
+  and check for "Succeeded" for both instances and exit 0.
