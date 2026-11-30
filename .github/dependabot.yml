@@ -57,3 +57,9 @@ updates:
       # alpha tags (it offered 3.16.0a1, #179).
       - dependency-name: "python"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # The postgres images are clients only: the backup job's pg_dumpall and the wait-for-postgres
+      # init containers. Their major version follows the server's (the CloudNativePG Cluster's
+      # imageName), and is bumped by hand with it. A newer pg_dumpall can dump the server, but its
+      # dump isn't guaranteed to load back into it (#295 offered 19 for an 18 server).
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]

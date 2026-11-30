@@ -23,10 +23,14 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           containers:
-            # pg_dumpall refuses a server with a newer major version, so this image's major must be
-            # at least the server's (18; configuration/postgresql-cluster.yaml). Until 2026-11-12 it was 17: every
-            # nightly dump aborted, the job still succeeded (no pipefail, so only gzip's exit status
-            # counted), and the empty files rotated the real dumps away. A newer client is fine.
+            # This image's major version is the server's (18; configuration/postgresql-cluster.yaml).
+            # - Older: pg_dumpall refuses a newer server. Until 2026-11-12 this was 17: every nightly
+            #   dump aborted, the job still succeeded (no pipefail, so only gzip's exit status
+            #   counted), and the empty files rotated the real dumps away.
+            # - Newer: it can dump the server, but PostgreSQL doesn't promise that its dump loads back
+            #   into an older server, and a restore goes into this one.
+            # So Dependabot skips postgres majors (.github/dependabot.yml): bump this together with the
+            # Cluster's imageName.
             - name: pg-dump
               image: postgres:18-alpine
               securityContext:
