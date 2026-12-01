@@ -4223,3 +4223,10 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   - `--instance doesnotexist`: exit 1, so the Job fails, as a failed sync should.
 - **After the merge:** run it once (`kubectl -n zeef create job --from=cronjob/recyclarr recyclarr-manual`)
   and check for "Succeeded" for both instances and exit 0.
+
+## 2026-12-01 — klaverjas: table sheet totals as on Dad's own sheet (image bump)
+
+- **The image:** `48ab8d06` → `7b5e8e7c`, the merge of projects#302. The printed table sheet's bottom block now copies Dad's
+  own sheet: the 2592 row is the points, then "Roem Totaal" (with "← Roem") and "Eindtotaal" in the Punten column, and a
+  Pitten box beside it. The players had trouble filling in the old block.
+- **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
