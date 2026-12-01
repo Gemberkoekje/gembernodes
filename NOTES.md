@@ -4230,3 +4230,11 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   own sheet: the 2592 row is the points, then "Roem Totaal" (with "← Roem") and "Eindtotaal" in the Punten column, and a
   Pitten box beside it. The players had trouble filling in the old block.
 - **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
+
+## 2026-12-01 — klaverjas: an absent substitute, and surnames first (image bump)
+
+- **The image:** `7b5e8e7c` → `f97a65f6`, the merge of projects#303 (Dad's third feedback).
+- **The fix:** Dad couldn't save 30 November: a substitute who had a card was already on the entry screen, didn't play, and
+  had no Afwezig. A substitute's row now has Afwezig, and an absent substitute is left off the evening.
+- **The order:** every list is sorted by surname, without the tussenvoegsel, as in Dad's own member list.
+- **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
