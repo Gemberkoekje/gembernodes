@@ -4249,3 +4249,17 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
 - **Overview (#306):** the print no longer has the table plan overview, which Dad doesn't use. The button is now
   "Tafelbriefjes printen".
 - **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
+
+## 2026-12-02 — geneaducatie: three header-bar ideas on /bovenbalk
+
+- **Why:** the NGV look of the first mock is dropped (the NGV contact didn't want the resemblance). The
+  user's own idea is a green header bar with puzzle pieces cut out and old children's portraits behind
+  them. `bovenbalk.html` shows three versions (a calm row, scattered pieces, a laid jigsaw with pieces
+  missing), each at full width and in a phone-sized frame. The portraits are drawn placeholders.
+- **Change:** the page joins the `geneaducatie-site` ConfigMap (`kustomization.yaml`) and the "site"
+  volume's items (`deployment.yaml`). The Caddyfile gets `try_files {path} {path}.html`, so
+  `/bovenbalk` works without `.html`. The first mock stays at `/`.
+- **Checked:** `flux build kustomization apps --dry-run` passes; the ConfigMap holds both pages and
+  the Caddyfile, and the Deployment mounts `bovenbalk.html`.
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk and
+  https://gemberkoekje.nl/geneaducatie/bovenbalk show the three bars; `/` still shows the first mock.
