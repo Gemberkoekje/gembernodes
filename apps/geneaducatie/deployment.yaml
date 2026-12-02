@@ -1,10 +1,12 @@
-# A design mock of a new geneaducatie.nl (Genealogie en computereducatie), easier to read for older
-# visitors, in the look of the NGV Academie pages. One self-contained HTML page, served by Caddy.
+# Design mocks for a new geneaducatie.nl (Genealogie en computereducatie), easier to read for older
+# visitors: self-contained HTML pages, served by Caddy. index.html is the first mock (in the look of
+# the NGV Academie pages, since dropped); bovenbalk.html (/bovenbalk) shows three ideas for a green
+# header bar with puzzle pieces cut out.
 #
-# Unlike ltr-hud, the page is in Git: index.html in this folder, 42 KB, well under a ConfigMap's 1 MiB.
-# kustomization.yaml turns it and the Caddyfile into the ConfigMap geneaducatie-site, whose name gets
-# a hash of its content, so a changed page rolls the pod by itself. Its source is
-# Geneaducatie/mock/ in Gemberkoekje/projects.
+# Unlike ltr-hud, the pages are in Git, in this folder: 55 KB together, well under a ConfigMap's 1 MiB.
+# kustomization.yaml turns them and the Caddyfile into the ConfigMap geneaducatie-site, whose name gets
+# a hash of its content, so a changed page rolls the pod by itself. A new page also needs an item
+# under the "site" volume below. Their source is Geneaducatie/mock/ in Gemberkoekje/projects.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -69,6 +71,8 @@ spec:
             items:
               - key: index.html
                 path: index.html
+              - key: bovenbalk.html
+                path: bovenbalk.html
         - name: caddy-config
           configMap:
             name: geneaducatie-site

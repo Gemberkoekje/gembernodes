@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Bovenbalk – ideeën</title>
+<style>
+  :root {
+    --green-top: #346a45;
+    --green-bottom: #28553a;
+    --cream: #fbf5e6;
+    --ink: #1a1a1a;
+    --page: #f4f1ea;
+    --line: #d9d2c3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font-family: Verdana, Geneva, "DejaVu Sans", sans-serif;
+    font-size: 1.125rem; line-height: 1.6;
+  }
+  .mock-label { background: var(--ink); color: #fff; font-size: 0.9rem; text-align: center; padding: 0.35rem 1rem; }
+  .text { max-width: 52rem; margin: 0 auto; padding: 0 1rem; }
+  h1 { font-size: 1.8rem; font-weight: 400; margin: 1.75rem 0 0.5rem; }
+  h2 { font-size: 1.35rem; margin: 0 0 0.25rem; }
+  .variant { margin: 2.75rem 0 0; padding-bottom: 2rem; border-bottom: 2px solid var(--line); }
+  .variant p { margin: 0 0 1rem; }
+
+  /* ---------- The header being designed ---------- */
+  .site-header { container-type: inline-size; background: #fff; box-shadow: 0 1px 0 var(--line); }
+  .bar { display: flex; background: linear-gradient(var(--green-top), var(--green-bottom)); }
+  .brand { flex: none; width: 26rem; display: flex; align-items: center; gap: 0.9rem; padding: 1rem 1.25rem; color: var(--cream); }
+  .brand svg { width: 3.4rem; height: 3.4rem; flex: none; }
+  .brand-name { font-weight: 700; font-size: 1.45rem; line-height: 1.2; }
+  .brand-tag { font-size: 0.95rem; opacity: 0.92; }
+  .art { flex: 1; min-width: 0; height: 190px; }
+  .art svg { display: block; }
+  .art .ln { vector-effect: non-scaling-stroke; }
+  .menu { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; padding: 0 1rem; }
+  .menu a { padding: 0.8rem 0.9rem 0.65rem; font-weight: 700; color: var(--ink); text-decoration: none; border-bottom: 5px solid transparent; }
+  .menu a.on { color: #28553a; border-bottom-color: #28553a; }
+
+  @container (max-width: 640px) {
+    .bar { flex-direction: column; }
+    .brand { width: auto; padding: 0.8rem 1rem 0.4rem; }
+    .brand svg { width: 2.6rem; height: 2.6rem; }
+    .brand-name { font-size: 1.2rem; }
+    .art { flex: none; height: 110px; }
+    .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; padding: 0.6rem 0.75rem 0.75rem; }
+    .menu a { border: 2px solid var(--line); border-radius: 8px; padding: 0.45rem 0.5rem; text-align: center; font-size: 1rem; }
+    .menu a.on { background: #28553a; border-color: #28553a; color: #fff; }
+    .menu a:last-child { grid-column: 1 / -1; }
+  }
+
+  /* A phone-sized frame, so a computer shows both sizes */
+  .phone-wrap { margin-top: 1.5rem; }
+  .phone-wrap p { text-align: center; font-weight: 700; margin-bottom: 0.5rem; }
+  .phone { width: 375px; margin: 0 auto; border: 10px solid #222; border-radius: 26px; overflow: hidden; background: #fff; }
+  .phone .fake-page { padding: 0.9rem 1rem 1.5rem; font-size: 1rem; color: #555; }
+  @media (max-width: 760px) { .phone-wrap { display: none; } }
+
+  .end { padding: 2rem 0 3rem; }
+</style>
+</head>
+<body>
+<div class="mock-label">Ontwerp – voorbeeld, nog niet de echte website</div>
+
+<div class="text">
+  <h1>Bovenbalk: drie ideeën</h1>
+  <p>Een groene balk met uitgesneden puzzelstukjes, met oude kinderportretjes erachter. De portretjes zijn nu nog tijdelijke plaatjes; daar komen later echte foto's.</p>
+  <p>De balk tekent zichzelf, dus hij past op elk scherm: een breed scherm laat meer puzzelstukjes zien, een telefoon minder.</p>
+</div>
+
+<section class="variant">
+  <div class="text"><h2>Idee A – Rustig</h2><p>Eén nette rij puzzelstukjes.</p></div>
+  <div class="slot" data-kind="rij"></div>
+  <div class="phone-wrap"><p>Op een telefoon:</p><div class="phone"><div class="slot" data-kind="rij"></div><div class="fake-page">Hier begint de pagina…</div></div></div>
+</section>
+
+<section class="variant">
+  <div class="text"><h2>Idee B – Speels</h2><p>Stukjes in verschillende maten, een beetje scheef, alsof ze net op tafel liggen.</p></div>
+  <div class="slot" data-kind="speels"></div>
+  <div class="phone-wrap"><p>Op een telefoon:</p><div class="phone"><div class="slot" data-kind="speels"></div><div class="fake-page">Hier begint de pagina…</div></div></div>
+</section>
+
+<section class="variant">
+  <div class="text"><h2>Idee C – Legpuzzel</h2><p>De hele balk is een gelegde puzzel, waar een paar stukjes uit ontbreken.</p></div>
+  <div class="slot" data-kind="legpuzzel"></div>
+  <div class="phone-wrap"><p>Op een telefoon:</p><div class="phone"><div class="slot" data-kind="legpuzzel"></div><div class="fake-page">Hier begint de pagina…</div></div></div>
+</section>
+
+<div class="text end"><p>De kleur groen, het aantal stukjes en de hoogte van de balk zijn allemaal nog aan te passen.</p></div>
+
+<template id="header">
+  <header class="site-header">
+    <div class="bar">
+      <div class="brand">
+        <svg viewBox="4 10 56 54" aria-hidden="true">
+          <path fill="#f0b323" stroke="#c98c00" stroke-width="1.5"
+                d="M8 20 h14 a6 6 0 1 1 12 0 h14 v14 a6 6 0 1 1 0 12 v14 h-14 a6 6 0 1 0 -12 0 h-14 v-14 a6 6 0 1 0 0 -12 z"/>
+        </svg>
+        <div>
+          <div class="brand-name">Geneaducatie.nl</div>
+          <div class="brand-tag">Genealogie en computereducatie</div>
+        </div>
+      </div>
+      <div class="art"></div>
+    </div>
+    <nav class="menu" aria-label="Hoofdmenu">
+      <a class="on" href="#">Home</a><a href="#">Bestellen</a><a href="#">Downloads</a><a href="#">FamilySearch</a><a href="#">Contact &amp; praktijkles</a>
+    </nav>
+  </header>
+</template>
+
+<script>
+(function () {
+  "use strict";
+
+  /* One puzzle piece in a 40x40 cell: knobs on top and right, sockets on bottom and left,
+     so identical pieces fit together in a grid. Its outline spans x 0..46, y -6..40. */
+  var PZ = "M0 0h14a6 6 0 1 1 12 0h14v14a6 6 0 1 1 0 12v14h-14a6 6 0 1 0-12 0h-14v-14a6 6 0 1 0 0-12z";
+  var uid = 0;
+
+  function rng(seed) {
+    return function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  }
+
+  /* ---- Placeholder portraits: a sepia child, head and shoulders, drawn around (0,0) ---- */
+  var FACE = "#cfb38c", HAIR = "#5b4431", COLLAR = "#efe6d2";
+  var CLOTHES = ["#3e3024", "#55453a", "#4a3b2c", "#3a3a33", "#5e4a36"];
+  var HAIRS = [
+    // short hair
+    '<path fill="' + HAIR + '" d="M-8.5 -5Q-9 -14 0 -14Q9 -14 8.5 -5Q6 -10 0 -10Q-6 -10 -8.5 -5Z"/>',
+    // bob with a bow
+    '<path fill="' + HAIR + '" d="M-10.5 3Q-11.5 -15 0 -14.5Q11.5 -15 10.5 3L7.5 3Q8.5 -9 0 -9.5Q-8.5 -9 -7.5 3Z"/>' +
+    '<path fill="' + COLLAR + '" d="M6 -12L11 -16L11 -8ZM6 -12L1 -16L1 -8Z"/>',
+    // braids
+    '<path fill="' + HAIR + '" d="M-9 -4Q-9.5 -14.5 0 -14.5Q9.5 -14.5 9 -4Q6.5 -10.5 0 -10.5Q-6.5 -10.5 -9 -4Z"/>' +
+    '<path fill="none" stroke="' + HAIR + '" stroke-width="3" stroke-linecap="round" d="M-8.5 -3Q-11 5 -9 13M8.5 -3Q11 5 9 13"/>',
+    // cap
+    '<path fill="' + HAIR + '" d="M-9 -7Q0 -17 9 -7L12.5 -5.5L-9.5 -5.5Z"/>'
+  ];
+
+  function portrait(n, gid) {
+    var type = n % 5;
+    var s = '<rect x="-34" y="-34" width="68" height="68" fill="url(#' + gid + ')"/>';
+    s += '<path fill="' + CLOTHES[(n * 3) % 5] + '" d="M-17 34L-17 19C-17 10 -9 6.5 0 6.5C9 6.5 17 10 17 19L17 34Z"/>';
+    s += '<path fill="' + COLLAR + '" d="M-8 6.8Q-4.5 13.5 0 9.5Q4.5 13.5 8 6.8Q0 10.5 -8 6.8Z"/>';
+    s += '<rect x="-3" y="1" width="6" height="7" fill="' + FACE + '"/>';
+    if (type === 4) {
+      // a baby in a bonnet
+      s += '<circle cx="0" cy="-4" r="12" fill="' + COLLAR + '"/><circle cx="0" cy="-3" r="7.5" fill="' + FACE + '"/>';
+    } else {
+      s += '<circle cx="0" cy="-4" r="8.5" fill="' + FACE + '"/>' + HAIRS[type];
+    }
+    s += '<rect x="-34" y="-34" width="68" height="68" fill="url(#' + gid + 'v)"/>';
+    return s;
+  }
+
+  /* A piece centred on (cx, cy): the photo stays upright when the piece is turned. */
+  function centred(cx, cy, k, rot, n) {
+    return {
+      piece: "translate(" + cx + " " + cy + ") rotate(" + rot + ") scale(" + k + ") translate(-23 -17)",
+      pic: "translate(" + cx + " " + cy + ") scale(" + k + ")",
+      n: n
+    };
+  }
+
+  function build(art) {
+    var W = art.clientWidth, H = art.clientHeight;
+    if (!W || !H) { return; }
+    var kind = art.getAttribute("data-kind");
+    var id = "b" + (++uid);
+    var holes = [], grid = "";
+    var i, s, k;
+
+    if (kind === "rij") {
+      s = H * 0.66; k = s / 46;
+      var gap = s * 0.5;
+      var n = Math.max(1, Math.floor((W - gap) / (s + gap)));
+      var x0 = (W - (n * s + (n - 1) * gap)) / 2 + s / 2;
+      for (i = 0; i < n; i++) { holes.push(centred(x0 + i * (s + gap), H / 2, k, 0, i)); }
+    } else if (kind === "speels") {
+      var r = rng(7), x = H * 0.2;
+      for (i = 0; ; i++) {
+        s = H * (0.5 + 0.22 * r()); k = s / 46;
+        var reach = 0.63 * s;                     // half the size of a turned piece
+        var cx = x + reach;
+        if (cx + reach > W - H * 0.15) { break; }
+        var cy = H / 2 + (r() - 0.5) * 2 * Math.max(0, H / 2 - reach);
+        var rot = Math.round(r() * 36 - 18) + 90 * Math.floor(r() * 4);
+        holes.push(centred(cx, cy, k, rot, i));
+        x = cx + reach + s * (0.25 + 0.35 * r());
+      }
+    } else {
+      // legpuzzel: the whole bar is a grid of pieces; some are missing
+      var c = H / 2.35; k = c / 40;
+      var oy = (H - 2.15 * c) / 2 + 0.15 * c;
+      var cols = Math.ceil(W / c) + 1, lines = "";
+      for (var row = -1; row <= 2; row++) {
+        for (var col = -1; col <= cols; col++) {
+          var px = col * c, py = oy + row * c;
+          var t = "translate(" + px + " " + py + ") scale(" + k + ")";
+          lines += '<path class="ln" d="' + PZ + '" transform="' + t + '"/>';
+          var inside = px >= 0 && px + 1.15 * c <= W;
+          var missing = (row === 0 && col % 4 === 1) || (row === 1 && col % 4 === 3);
+          if (inside && missing) {
+            holes.push({ piece: t, pic: "translate(" + (px + 23 * k) + " " + (py + 17 * k) + ") scale(" + k + ")", n: holes.length });
+          }
+        }
+      }
+      grid = '<g fill="none" stroke="#1e4129" stroke-width="1.5" transform="translate(0 1)">' + lines + '</g>' +
+             '<g fill="none" stroke="#4f8762" stroke-width="1.2">' + lines + '</g>';
+    }
+
+    var defs = '<defs>' +
+      '<linearGradient id="' + id + 'gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#346a45"/><stop offset="1" stop-color="#28553a"/></linearGradient>' +
+      '<radialGradient id="' + id + 'p" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#eee0c2"/><stop offset="1" stop-color="#a5865c"/></radialGradient>' +
+      '<radialGradient id="' + id + 'pv" cx="50%" cy="45%" r="65%"><stop offset="0.6" stop-color="#3a2614" stop-opacity="0"/><stop offset="1" stop-color="#3a2614" stop-opacity="0.45"/></radialGradient>' +
+      '<filter id="' + id + 'sh" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#06140b" flood-opacity="0.75"/></filter>' +
+      '<mask id="' + id + 'm" maskUnits="userSpaceOnUse" x="0" y="0" width="' + W + '" height="' + H + '">' +
+        '<rect width="' + W + '" height="' + H + '" fill="#fff"/>' +
+        holes.map(function (h) { return '<path d="' + PZ + '" transform="' + h.piece + '" fill="#000"/>'; }).join("") +
+      '</mask></defs>';
+    var pics = holes.map(function (h) { return '<g transform="' + h.pic + '">' + portrait(h.n, id + "p") + '</g>'; }).join("");
+    var rims = holes.map(function (h) {
+      return '<path class="ln" d="' + PZ + '" transform="' + h.piece + '" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>';
+    }).join("");
+
+    art.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
+      defs + pics +
+      '<g filter="url(#' + id + 'sh)"><rect width="' + W + '" height="' + H + '" fill="url(#' + id + 'gr)" mask="url(#' + id + 'm)"/></g>' +
+      grid + rims + '</svg>';
+  }
+
+  /* Put a header in every slot, then draw each bar at its own width (and again when that changes). */
+  var tpl = document.getElementById("header");
+  var observer = new ResizeObserver(function (entries) {
+    entries.forEach(function (e) { build(e.target); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".slot"), function (slot) {
+    slot.appendChild(tpl.content.cloneNode(true));
+    var art = slot.querySelector(".art");
+    art.setAttribute("data-kind", slot.getAttribute("data-kind"));
+    observer.observe(art);
+  });
+})();
+</script>
+</body>
+</html>

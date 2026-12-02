@@ -2,6 +2,7 @@
 # handle_path strips the prefix, and a bare /geneaducatie gets its slash, as for ltr-hud.
 # no-cache: browsers revalidate (ETag), so a new version of the page shows on the next load.
 # noindex: a design mock, which must not turn up in search results next to the real geneaducatie.nl.
+# try_files: a page answers without its .html too (/bovenbalk is bovenbalk.html).
 :8080 {
 	header Cache-Control "no-cache"
 	header X-Robots-Tag "noindex, nofollow"
@@ -14,11 +15,13 @@
 
 	handle_path /geneaducatie/* {
 		root * /srv
+		try_files {path} {path}.html
 		file_server
 	}
 
 	handle {
 		root * /srv
+		try_files {path} {path}.html
 		file_server
 	}
 }

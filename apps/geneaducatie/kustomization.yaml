@@ -7,9 +7,10 @@ resources:
   - deployment.yaml
   - service.yaml
 
-# The page and Caddy's config (deployment.yaml says why the page is in Git).
+# The pages and Caddy's config (deployment.yaml says why the pages are in Git).
 configMapGenerator:
   - name: geneaducatie-site
     files:
       - Caddyfile
       - index.html
+      - bovenbalk.html
