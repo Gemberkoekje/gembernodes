@@ -4238,3 +4238,14 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   had no Afwezig. A substitute's row now has Afwezig, and an absent substitute is left off the evening.
 - **The order:** every list is sorted by surname, without the tussenvoegsel, as in Dad's own member list.
 - **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
+
+## 2026-12-02 — klaverjas: table sheets on A4 portrait, without the overview (image bump)
+
+- **The image:** `f97a65f6` → `cf5fd521`, the merge of projects#306. It also carries projects#305, which was merged
+  but not deployed.
+- **Portrait print (#305):** every printed page is A4 portrait now. The two A5 sheets are turned a quarter on each
+  page. Dad's print had come out portrait, with one and a half sheets per page.
+- **Split numbers (#305):** they end 5 mm above the totals, without the "Verdeling" heading.
+- **Overview (#306):** the print no longer has the table plan overview, which Dad doesn't use. The button is now
+  "Tafelbriefjes printen".
+- **After the merge:** the pod rolls; `curl -s https://samenspelers.gemberkoekje.nl/healthz` says ok. No new settings.
