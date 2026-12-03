@@ -40,11 +40,12 @@ run "plan" {
         "Joula vaatwasser"       = "02:00:00:00:00:60"
         "Onbekend (.70)"         = "02:00:00:00:00:70"
         "SenseGuard sensor"      = "aa:bb:cc:dd:ee:ff"
+        "Airco"                  = "02:00:00:00:00:80"
       }
       dhcp_names = [
         "Voorkamer", "Woonkamer Linksvoor", "Woonkamer Rechtsvoor", "Woonkamer linksmidden",
         "Woonkamer rechtsmidden", "Woonkamer linksachter", "Woonkamer Rechtsachter", "Slaapkamer",
-        "Ganglicht", "WC licht", "Joula vaatwasser", "Onbekend (.70)", "SenseGuard sensor",
+        "Ganglicht", "WC licht", "Joula vaatwasser", "Onbekend (.70)", "SenseGuard sensor", "Airco",
       ]
     }
   }

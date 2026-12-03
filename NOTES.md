@@ -4339,3 +4339,45 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   - The Shelly reports about every 6 minutes on USB power; on battery the regulation would be much slower.
 - **Checked:** after switching on, Woonkamer read 19.7 °C, target 21 (comfort), and sent 23 °C to the airco, which
   heats again. Not yet checked: how the regulation behaves over hours (it may need Strong if Medium's 2° isn't enough).
+
+## 2026-12-03 — home-assistant: a warning when the living room's Shelly goes quiet (UI only)
+
+- **Why:** the user asked what the Woonkamer thermostat does without its thermometer. Read in Versatile Thermostat
+  10.6.6's code: it ignores `unavailable`/`unknown` and keeps the last reading; for a thermostat over a climate the
+  safety mode is hard-coded off (`should_climate_be_in_safety = False`, issue #99), so the 60-minute "safety delay"
+  in its form does nothing here. The regulation keeps running every cycle on the frozen value and its correction
+  runs to Medium's 2° limit (airco at 23 or 19 for a target of 21). Nothing tells you.
+- **What:** the automation "Shelly woonkamer stil" (id `shelly_woonkamer_stil`, in `automations.yaml` on the PVC):
+  a template trigger on the Shelly's "Laatst gezien" (older than 30 minutes, or the temperature
+  `unavailable`/`unknown`; held for 5 minutes against start-up blips), a persistent notification and a push via
+  `notify.notify` (tag `shelly_woonkamer_stil`), then a `wait_template` until it reports again, which dismisses the
+  notification and replaces the push with "weer terug". README, "The airco and the Woonkamer thermostat".
+- **How it was added:** written into `automations.yaml` with Home Assistant's own YAML dumper (a backup
+  `automations.yaml.bak-1796289196` next to it), then `automation.reload` from Developer tools: no restart needed.
+- **Checked:** "Laatst gezien" updates at every report, about every 6 minutes, also when the temperature stays
+  the same. The trigger template rendered False at 4.6 minutes since the last report, and True with a 2-minute
+  threshold and for an `unavailable` sensor. A manual run went through all seven steps in 0.4 s; the push carried
+  the rendered message ("Geen temperatuur meer sinds 03-12 10:10 ..."). Not tested: a real outage of the Shelly.
+
+## 2026-12-03 — home-assistant, router: the airco on a DHCP reservation, and the setpoints it missed
+
+- **Why:** the airco's display stayed on 23 while Woonkamer asked for 21. The user had just given it a DHCP
+  reservation on the Zyxel, 192.168.1.80; the old lease .46 no longer answered (no ping, ARP failed), and Gree
+  Climate was still sending there.
+- **What:**
+  - Reloaded the Gree config entry from Developer tools (`homeassistant.reload_config_entry`), so it found the
+    airco on .80 at once instead of at its next 5-minute scan. It then read setpoint 23.
+  - Woonkamer didn't send again: Versatile Thermostat 10.6.6 compares its new value with what it last sent (21),
+    not with the airco's setpoint. Set the airco to 21 (its `regulated_target_temperature`) with
+    `climate.set_temperature` on `climate.580d0d3b3839`; "follow underlying" is off, so Woonkamer ignored that.
+  - README: the address, the gotcha, why the display isn't the room target, comfort now 20 (changed by the user
+    today), and the "follow underlying" row. That row said a change on the remote is undone at the next regulation;
+    the code says otherwise (see the row). MAP.md: the reserved range now reaches .80. The plan's device row: .80.
+- **Checked:** read straight from the airco on .80 with greeclimate 3.5.2, from inside the pod: `Pow` 1, `Mod` 4
+  (heat), `SetTem` 21.
+- **Router:** `router/network.tf` gets the reservation too (`"Airco" = "192.168.1.80"`), so the MikroTik keeps
+  it when it replaces the Zyxel; the test's made-up item has a MAC for it. The Terraform object is still
+  suspended, so merging changes nothing on a router. **Before un-suspending it:** add a field `Airco` with the
+  airco's MAC to the `dhcp` section of the 1Password item `mikrotik-router`, or the plan stops on it.
+- **Checked (router):** OpenTofu isn't installed here, so `fmt`, `validate` and `test` are left to CI's `router`
+  job.
