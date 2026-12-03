@@ -1,25 +1,19 @@
 <!doctype html>
-<html lang="nl" data-kleur="mama">
+<html lang="nl" data-logo="groen">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Bovenbalk – ideeën met echte foto's</title>
 <style>
-  /* Two colour schemes, switched by the buttons at the top. Text is always black. */
-  html[data-kleur="mama"] {
+  /* The site owner's colours: her two gradients, green #009933 to yellow #FFFF99 and white to yellow, which are
+     also the logo's colours. Text is always black. */
+  :root {
     --page: #fdfdf2; --surface: #ffffff; --line: #dedca2;
     --accent: #009933; --accent-soft: #ffff99;
     --menu-bg: linear-gradient(90deg, #ffffff, #eeec9a);
-    --logo-fill: #ffff99; --logo-line: #007a29;
+    --ink: #000;
   }
-  html[data-kleur="voorstel"] {
-    --page: #f9f4e4; --surface: #fffdf6; --line: #e3d8b6;
-    --accent: #3f7c4f; --accent-soft: #f2e5ab;
-    --menu-bg: #fffdf6;
-    --logo-fill: #4f8a5c; --logo-line: #2f5f3c;
-  }
-  :root { --ink: #000; }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--page); color: var(--ink);
@@ -49,14 +43,16 @@
   .why { margin: 0.9rem 0 0; font-size: 1rem; }
   .why ul { margin: 0.3rem 0 0; padding-left: 1.3rem; }
   .why code { font-family: inherit; font-size: 0.9rem; }
-  html[data-kleur="mama"] .why[data-for="voorstel"], html[data-kleur="voorstel"] .why[data-for="mama"] { display: none; }
+  html[data-logo="groen"] .why[data-for="geel"], html[data-logo="geel"] .why[data-for="groen"] { display: none; }
 
   /* ---------- The header being designed ---------- */
   .site-header { container-type: inline-size; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
   .bar { position: relative; display: flex; background: linear-gradient(90deg, #009933, #ffff99); }
   .bar > svg { position: absolute; left: 0; top: 0; display: block; }
-  .brand { position: relative; flex: none; width: 26rem; display: flex; align-items: center; gap: 0.9rem; padding: 1rem 1.25rem; }
-  .brand svg { width: 3.4rem; height: 3.4rem; flex: none; }
+  .brand { position: relative; flex: none; width: 29rem; display: flex; align-items: center; gap: 0.9rem; padding: 0.75rem 1.25rem; }
+  .brand .logo { width: 8.5rem; height: auto; flex: none; }
+  /* On the green end of the bar a thin yellow glow keeps the logo's green circle from melting into it */
+  html[data-logo="groen"] .brand .logo { filter: drop-shadow(0 0 2px #ffff99) drop-shadow(0 0 5px #ffff99); }
   .brand-name { font-weight: 700; font-size: 1.45rem; line-height: 1.2; }
   .brand-tag { font-size: 0.95rem; }
   .art { position: relative; flex: 1; min-width: 0; height: 190px; }
@@ -70,7 +66,7 @@
   @container (max-width: 640px) {
     .bar { flex-direction: column; }
     .brand { width: auto; padding: 0.8rem 1rem 0.4rem; }
-    .brand svg { width: 2.6rem; height: 2.6rem; }
+    .brand .logo { width: 4.5rem; }
     .brand-name { font-size: 1.2rem; }
     .art { flex: none; height: 110px; }
     .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; padding: 0.6rem 0.75rem 0.75rem; }
@@ -99,16 +95,16 @@
 
 <div class="text">
   <h1>Bovenbalk: ideeën met echte foto's</h1>
-  <p>Een balk met uitgesneden puzzelstukjes en oude kinderportretjes erachter, nu met de echte foto's. Ze staan allemaal in dezelfde sepiatint.</p>
+  <p>Een balk met uitgesneden puzzelstukjes en oude kinderportretjes erachter, nu met de echte foto's. Ze staan allemaal in dezelfde sepiatint. Links staat het logo, en alles is in de kleuren van het logo.</p>
   <p>De gezichtjes wisselen om de beurt: steeds gaat één portretje langzaam over in een ander kind.</p>
 
   <div class="controls">
     <div class="row">
-      <span class="ctl-label">Kleuren</span>
-      <span class="opts"><button class="choice" type="button" data-kleur="mama" aria-pressed="true">Groen-geel, zoals aangeleverd
-        <span class="sw"><i style="background:#009933"></i><i style="background:#86ce68"></i><i style="background:#ffff99"></i><i style="background:#eeec9a"></i></span></button>
-      <button class="choice" type="button" data-kleur="voorstel" aria-pressed="false">Voorstel: zachter en warmer
-        <span class="sw"><i style="background:#3f7c4f"></i><i style="background:#93b063"></i><i style="background:#f2e5ab"></i><i style="background:#fbf5dc"></i></span></button></span>
+      <span class="ctl-label">Logo</span>
+      <span class="opts"><button class="choice" type="button" data-logo="groen" aria-pressed="true">Op het groen, met een gele rand
+        <span class="sw"><i style="background:#009933"></i><i style="background:#86ce68"></i><i style="background:#ffff99"></i></span></button>
+      <button class="choice" type="button" data-logo="geel" aria-pressed="false">Op het geel: verloop omgedraaid
+        <span class="sw"><i style="background:#ffff99"></i><i style="background:#86ce68"></i><i style="background:#009933"></i></span></button></span>
     </div>
     <div class="row">
       <span class="ctl-label">Foto's</span>
@@ -120,13 +116,8 @@
       <button class="choice" type="button" data-wissel="vlot" aria-pressed="false">Vlot, om de 3 seconden</button>
       <button class="choice" type="button" data-wissel="uit" aria-pressed="false">Uit</button></span>
     </div>
-    <div class="why" data-for="mama">Precies de twee verlopen: groen naar geel in de balk (<code>#009933</code> tot <code>#FFFF99</code>), wit naar geel achter het menu. Alle tekst is zwart.</div>
-    <div class="why" data-for="voorstel">Nog steeds groen naar geel, maar:
-      <ul>
-        <li>een zachter groen en een warmer, romig geel. Die passen beter bij de bruine sepiafoto's dan felgroen en citroengeel;</li>
-        <li>de naam staat op de lichte kant, want zwarte tekst leest het best op een lichte achtergrond. De puzzelstukjes zitten in het groen.</li>
-      </ul>
-    </div>
+    <div class="why" data-for="groen">Het verloop zoals aangeleverd: groen links, geel rechts. Het logo is zelf ook groen en geel; een smalle gele rand zorgt dat de groene cirkel niet wegvalt tegen het groen van de balk.</div>
+    <div class="why" data-for="geel">Dezelfde kleuren, maar omgedraaid: geel links, groen rechts. Het groene logo en de zwarte tekst staan dan op het lichte geel, en de portretjes zitten in het groen.</div>
   </div>
 </div>
 
@@ -171,10 +162,7 @@
   <header class="site-header">
     <div class="bar">
       <div class="brand">
-        <svg viewBox="4 10 56 54" aria-hidden="true">
-          <path fill="var(--logo-fill)" stroke="var(--logo-line)" stroke-width="1.5"
-                d="M8 20 h14 a6 6 0 1 1 12 0 h14 v14 a6 6 0 1 1 0 12 v14 h-14 a6 6 0 1 0 -12 0 h-14 v-14 a6 6 0 1 0 0 -12 z"/>
-        </svg>
+        <img class="logo" src="logo.webp" width="360" height="329" alt="">
         <div>
           <div class="brand-name">Geneaducatie.nl</div>
           <div class="brand-tag">Genealogie en computereducatie</div>
@@ -202,7 +190,7 @@
               "21", "22", "23", "25", "29", "30", "31", "32", "33", "34", "35", "36", "38", "39", "40", "41", "42"];
   var COLS = 6, TILE = 200, SHEET = COLS * TILE;
   var order = [];
-  var theme = "mama";
+  var logoMode = "groen";
   var uid = 0;
   var SPEEDS = { rustig: 6000, vlot: 3000, uit: 0 }, speed = "rustig";
   var FADE = 1600;
@@ -239,12 +227,9 @@
     };
   }
 
-  /* The bar's colours, left to right, as [offset 0..1, colour]. */
-  function stops(W, brandW, stacked) {
-    if (theme === "mama") { return [[0, "#009933"], [1, "#ffff99"]]; }
-    if (stacked) { return [[0, "#fbf5dc"], [0.55, "#f0e2a3"], [1, "#9db667"]]; }
-    var b = brandW / W;
-    return [[0, "#fbf5dc"], [b * 0.8, "#f2e5ab"], [b + (1 - b) * 0.55, "#93b063"], [1, "#3f7c4f"]];
+  /* The bar's colours, left to right, as [offset 0..1, colour]: green to yellow, or mirrored. */
+  function stops() {
+    return logoMode === "geel" ? [[0, "#ffff99"], [1, "#009933"]] : [[0, "#009933"], [1, "#ffff99"]];
   }
 
   /* Where the photos go, in the coordinates of the .art area (AW x AH). */
@@ -342,7 +327,7 @@
     };
 
     var defs = '<defs><linearGradient id="' + id + 'g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + W + '" y2="0">' +
-      stops(W, ax, ay > 0).map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"/>'; }).join("") +
+      stops().map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"/>'; }).join("") +
       '</linearGradient>' +
       '<filter id="' + id + 's" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#1c1307" flood-opacity="0.6"/></filter>' +
       '<radialGradient id="' + id + 'f"><stop offset="0.64" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>' +
@@ -378,13 +363,13 @@
   var bars = [];
   function buildAll() { bars.forEach(build); }
 
-  function setTheme(t) {
-    theme = t === "voorstel" ? "voorstel" : "mama";
-    document.documentElement.setAttribute("data-kleur", theme);
-    Array.prototype.forEach.call(document.querySelectorAll("[data-kleur]"), function (b) {
-      if (b.tagName === "BUTTON") { b.setAttribute("aria-pressed", String(b.getAttribute("data-kleur") === theme)); }
+  function setLogo(m) {
+    logoMode = m === "geel" ? "geel" : "groen";
+    document.documentElement.setAttribute("data-logo", logoMode);
+    Array.prototype.forEach.call(document.querySelectorAll("button[data-logo]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-logo") === logoMode));
     });
-    try { localStorage.setItem("bovenbalk-kleur", theme); } catch (e) { /* not on a data: page */ }
+    try { localStorage.setItem("bovenbalk-logo", logoMode); } catch (e) { /* not on a data: page */ }
     buildAll();
   }
 
@@ -432,7 +417,7 @@
     var b = e.target.closest("button");
     if (!b) { return; }
     if (b.id === "shuffle") { shuffle(); bars.forEach(function (bar) { bar._st = null; }); buildAll(); }
-    else if (b.hasAttribute("data-kleur")) { setTheme(b.getAttribute("data-kleur")); }
+    else if (b.hasAttribute("data-logo")) { setLogo(b.getAttribute("data-logo")); }
     else if (b.hasAttribute("data-wissel")) { setSpeed(b.getAttribute("data-wissel")); }
   });
 
@@ -442,9 +427,9 @@
     return '<figure><div class="tile" style="background-position:' + (c * 20) + '% ' + (r * 20) + '%"></div>Kind ' + num + '</figure>';
   }).join("");
 
-  var start = "mama";
-  try { start = new URLSearchParams(location.search).get("kleur") || localStorage.getItem("bovenbalk-kleur") || "mama"; } catch (e) { /* keep the default */ }
-  setTheme(start);
+  var start = "groen";
+  try { start = new URLSearchParams(location.search).get("logo") || localStorage.getItem("bovenbalk-logo") || "groen"; } catch (e) { /* keep the default */ }
+  setLogo(start);
 
   // Off for whoever asked their computer for less motion; otherwise the last choice, or calm
   var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
