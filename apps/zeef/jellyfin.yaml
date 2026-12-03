@@ -6,6 +6,11 @@
 #     over NFS anyway).
 #   - The nodes' i3-4160 has no GPU passed through: clients should direct-play. /cache (transcodes)
 #     is a capped emptyDir so a runaway transcode can't fill the node's disk.
+#   - The cap only holds with "Throttle transcodes" and "Delete segments" on (Dashboard > Playback >
+#     Transcoding; EnableThrottling and EnableSegmentDeletion in /config/config/encoding.xml, not in
+#     Git). With them off, a browser remux writes the whole film into /cache, and past 8Gi the
+#     kubelet evicts the pod mid-film (NOTES.md, 2026-12-03). Switch them back on after a fresh
+#     /config.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -117,6 +122,7 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: jellyfin-config
+        # Stays under the cap only with transcode throttling and segment deletion on (top of file).
         - name: cache
           emptyDir:
             sizeLimit: 8Gi

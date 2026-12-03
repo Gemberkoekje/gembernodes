@@ -4488,3 +4488,32 @@ Recyclarr" (2026-11-07) and "Recyclarr 9: the CronJob runs the CLI" (2026-11-30)
 - **After the merge:** run the job once. Coyote vs. Acme and Project Hail Mary should then show Language: Extra
   Audio at -2000, and Onward -4000 (its scene name also has MULTi). Replacing them is the user's call. Never edit
   the `.mkv` itself: it is a hardlink of a torrent that qBittorrent still seeds.
+
+## 2026-12-03 — zeef: Jellyfin's transcode cache evicted the pod; throttling and segment deletion on (UI setting)
+
+To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
+
+- **Why:** while the user watched Coyote vs. Acme in the browser, the kubelet evicted Jellyfin at 13:02
+  (Amsterdam): `Usage of EmptyDir volume "cache" exceeds the limit "8Gi"`. Its log (from Loki; the evicted
+  container's own log was gone) showed a remux from 12:53: video copied, the AC3 audio to AAC
+  (`-codec:v:0 copy -codec:a:0 libfdk_aac`), HLS segments in `/cache/transcodes`. `EnableThrottling` and
+  `EnableSegmentDeletion` were both false, so ffmpeg ran through the whole 11.3 GB film at disk speed and kept
+  every segment. It finished at 13:02:37; the eviction came 15 s later, 7 minutes into the film. Any large film a
+  browser can't direct-play would do the same.
+- **What:** both set to true in `/config/config/encoding.xml` on the pod (`ThrottleDelaySeconds` 180 and
+  `SegmentKeepSeconds` 720 left as they were): ffmpeg now stays about 3 minutes ahead of the player, and segments
+  older than 12 minutes are deleted. Edited by hand rather than in the dashboard, backup
+  `encoding.xml.bak-20261203` next to it, then the pod deleted so Jellyfin loaded it. The settings live in
+  `/config`, not Git, so `apps/zeef/jellyfin.yaml` now says the 8Gi cap depends on them.
+- **The question that led here (nothing changed for it):** "English subtitles" showed only Russian translations
+  of the signs. The file is a Russian release (`Coyote.Vs.Acme.2026.1080p.BDRip.NiTrID`, HDRezka tracks): default
+  audio Russian voice-over, default subtitle "Forced (HDRezka Studio)", signs only. The English "Full" and "SDH"
+  tracks are in it and correct. In subtitle mode "Default" Jellyfin follows the file's default flag; the fix is
+  per user (audio and subtitle language English, subtitle mode "Always"). Not with `mkvpropedit`: the file is a
+  hardlink of the torrent qBittorrent still seeds. Radarr took the release because its profile has no language
+  rule; that's a separate change.
+- **Gotcha:** Jellyfin extracts every text subtitle of a file in one pass over the whole file, over NFS: 7
+  minutes for this one, and until then no subtitle track shows. Afterwards they're cached in
+  `/config/data/subtitles/`.
+- **Checked:** after the restart `encoding.xml` still has both true, `/health` answers 200, no warnings or errors
+  in the log. Not seen yet: a browser playback with `/cache` staying small.
