@@ -1,7 +1,8 @@
 # Home Assistant
 
-Local control of the Calex (Tuya) lamps and monitoring of the Itho Daalderop boiler. The phases,
-decisions and open steps are in [docs/home-assistant-plan.md](../../docs/home-assistant-plan.md).
+Local control of the Calex (Tuya) lamps and the living-room airco, and monitoring of the Itho
+Daalderop boiler. The phases, decisions and open steps are in
+[docs/home-assistant-plan.md](../../docs/home-assistant-plan.md).
 
 - **Reached at:** https://homeassistant.lan.gemberkoekje.nl (Caddy, LAN and Tailscale only), or
   directly at http://192.168.1.201:8123. Other cluster apps:
@@ -23,6 +24,7 @@ decisions and open steps are in [docs/home-assistant-plan.md](../../docs/home-as
 | Monitoring: Prometheus reads every entity; Grafana's alerts arrive here and on the phone; a warning when Grafana's heartbeat stops | [configuration.yaml](configuration.yaml) (`prometheus:`, `template:`, `automation git:`) and `infrastructure/monitoring`. [Below](#monitoring) |
 | Our own Tuya Local device definitions | [tuya-local/](tuya-local/) in Git, copied into Tuya Local on every start (below) |
 | MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
+| The airco and its Woonkamer thermostat | Set up in the UI: Gree Climate, Versatile Thermostat (Marketplace) and the `Buitentemperatuur` template helper. [Below](#the-airco-and-the-woonkamer-thermostat) |
 
 ## Before the first deploy
 
@@ -207,8 +209,9 @@ monitoring` afterwards).
 - **Home Assistant:** bump the tag in both places in [deployment.yaml](deployment.yaml). Read the
   release notes' breaking changes first; a new release may migrate the recorder's tables, which
   takes a few minutes on the first start.
-- **Community integrations** (tuya-local, the Itho integration) update from the **Marketplace**
-  (Settings → Marktplaats): HACS, built into Home Assistant since 2026.11. It needs no install.
+- **Community integrations** (tuya-local, the Itho integration, Versatile Thermostat) update from
+  the **Marketplace** (Settings → Marktplaats): HACS, built into Home Assistant since 2026.11. It
+  needs no install.
   Connecting it to GitHub (Settings → Devices & services → Marktplaats → Reconfigure) is only
   needed for custom repositories.
 - **`configuration.yaml`:** edit it here; the content-hashed ConfigMap restarts Home Assistant.
@@ -233,6 +236,43 @@ Tuya Local can't switch an existing device to another type: after the deploy, re
 add it again, choosing the new type (the top suggestion). A change to an existing file needs
 nothing more: the content-hashed ConfigMap restarts Home Assistant, which copies it in first. If
 Tuya Local ever ships its own definition for one of these devices, delete ours.
+
+## The airco and the Woonkamer thermostat
+
+The Sinclair airco in the living room is a Gree unit; its vendor app, Ewpe Smart, keeps working
+alongside. It is on 192.168.1.46 (a DHCP lease, not a reservation), MAC `58:0d:0d:3b:38:39`,
+firmware V3.4.M. Added 2026-12-03.
+
+- **Airco** (`climate.580d0d3b3839`): Home Assistant's own Gree Climate integration, local over
+  the LAN (UDP 7000, the newer GCM encryption). It finds the airco by broadcast, which needs
+  `hostNetwork`, and scans again every 5 minutes, so a new IP address heals itself. It takes whole
+  degrees only. The airco beeps at every command, and the integration has no switch to silence it.
+- **Woonkamer** (`climate.woonkamer_woonkamer`): a Versatile Thermostat of the type "over a
+  climate". It reads the room from the Shelly H&T
+  (`sensor.woonkamer_shellyhtg3_9070695beb00_temperatuur`) and steers the airco's setpoint, because
+  the airco's own sensor sits up near the ceiling and reads about 2° high. **Set the temperature
+  here, not on the airco.**
+
+| Setting | Value | Why |
+|---|---|---|
+| Self-regulation | Medium (corrects up to 2°) | Light stops at 1.5°, less than the airco's error |
+| Regulation threshold and minimum period | 1° and 15 minutes | The airco takes whole degrees only; fewer commands, fewer beeps |
+| AC mode | On | Heating and cooling |
+| Auto fan | Off | The fan stays as it is set |
+| Minimum, maximum, step | 16, 30 and 0.5 °C | The airco's range; the room target in half degrees |
+| Outdoor temperature | `sensor.buitentemperatuur`: a template helper, `state_attr('weather.thuis', 'temperature')` (Met.no) | The form requires one; the regulation uses it a little |
+| Presets (number entities on the device) | Heating: comfort 21, eco 18, boost 23, frost 16. Cooling: comfort 24, eco 26, boost 22 | They start at 30 °C |
+| Follow underlying temperature changes (a switch) | Off | So a change on the remote or in the Ewpe app is undone at the next regulation |
+
+Gotchas:
+
+- **Creating a Versatile Thermostat switches the airco off.** It starts in `off`, with every
+  preset at 30 °C (log: "No previously saved temperature, setting to 30.0"). Set the presets first,
+  then switch it to heat.
+- **The Shelly stays on USB power.** On USB it reports about every 6 minutes; on battery much less
+  often, and the regulation slows down with it.
+- **Versatile Thermostat 11.0.0** (a pre-release on 2026-12-02) moves its configuration to a
+  separate dashboard. Read its release notes before updating from 10.6.6.
 
 ## Restoring onto a fresh volume
 

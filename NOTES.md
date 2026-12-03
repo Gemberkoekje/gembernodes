@@ -4316,3 +4316,26 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   reachable from here. VLAN 300 comes from user reports, not from Odido. Of the phone steps, the update commands,
   the reset options and their two-minute limit, and `/interface wifi radio print detail` are checked against
   MikroTik's documentation; none is tried on the router.
+
+## 2026-12-03 — home-assistant: the living-room airco, steered by the Shelly (UI only)
+
+- **Why:** the new Sinclair airco (a Gree unit, Ewpe Smart app) should heat to the living room's temperature,
+  not to its own sensor's. That sensor sits near the ceiling: at the first reading the airco said 21 °C while the
+  Shelly H&T said 19.2 °C.
+- **What:** all of it in the UI, so no manifest changes; the README has a new section, "The airco and the Woonkamer
+  thermostat", with every setting and why.
+  - Gree Climate (built in) found the airco at 192.168.1.46 by broadcast. Checked first from inside the pod with
+    `greeclimate` 3.5.2: it binds with the newer GCM cipher and reports its state locally.
+  - Versatile Thermostat 10.6.6 (Marketplace) makes the thermostat "Woonkamer" over the airco: room temperature from
+    the Shelly, Medium self-regulation, at most one setpoint change per 15 minutes and whole degrees, AC mode on,
+    auto fan off. The user picked it over a home-made offset automation in `configuration.yaml`.
+  - The form requires an outdoor temperature sensor and there was none: `sensor.buitentemperatuur` is a template
+    helper on `weather.thuis` (Met.no).
+- **Gotchas:**
+  - Creating the thermostat switched the airco off (it starts in `off`), with every preset at 30 °C. Presets set
+    through Developer tools → Actions, then heat + comfort. The airco was off from 09:54 to 09:57.
+  - The airco beeps at every command and Gree Climate can't turn that off (`greeclimate` has a `buzzer` property,
+    the integration doesn't expose it): hence the 15-minute minimum and the 1° threshold.
+  - The Shelly reports about every 6 minutes on USB power; on battery the regulation would be much slower.
+- **Checked:** after switching on, Woonkamer read 19.7 °C, target 21 (comfort), and sent 23 °C to the airco, which
+  heats again. Not yet checked: how the regulation behaves over hours (it may need Strong if Medium's 2° isn't enough).
