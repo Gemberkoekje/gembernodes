@@ -63,3 +63,18 @@ updates:
       # dump isn't guaranteed to load back into it (#295 offered 19 for an 18 server).
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+
+  # The router's Terraform providers (router/), all in one pull request. Merging one changes nothing
+  # on the router until the next terraform apply; CI plans it against mock providers first.
+  - package-ecosystem: terraform
+    directory: /router
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    commit-message:
+      prefix: "deps"
+    groups:
+      terraform:
+        patterns: ["*"]

@@ -1,0 +1,7 @@
+# The providers that terraform init downloads. The state is in the cluster (versions.tf), but a local
+# copy must never reach Git either: it holds the passwords in plain text.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log

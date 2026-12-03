@@ -4263,3 +4263,33 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   the Caddyfile, and the Deployment mounts `bovenbalk.html`.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk and
   https://gemberkoekje.nl/geneaducatie/bovenbalk show the three bars; `/` still shows the first mock.
+
+## 2026-12-03 — router: the MikroTik hAP ax³ as Terraform, secrets from 1Password
+
+- **Why:** the router becomes code too. A MikroTik hAP ax³ is to replace the Odido Zyxel DX5401-B1, straight on
+  the ONT (Odido fibre: VLAN 300, DHCP). `router/` copies the Zyxel's settings, read from its pages on 2026-12-03:
+  192.168.1.1/24, DHCP .2–.199 for a day with 1.1.1.1/8.8.8.8, the 13 reservations, 80/443 to Traefik, the two
+  Wi-Fi networks (WPA2/WPA3). The router isn't in place yet; MAP.md says so.
+- **Changes against the Zyxel:** the pool skips .50–.99 (the reservations). WPS off. UPnP/NAT-PMP off: the Zyxel
+  had mappings for Tailscale (UDP 41641 to .201), the NAS's torrent client (6881 to .211, now a fixed forward) and
+  something on .128 (UDP 9308); `local.enable_upnp` turns it back on. IPv6 stays off, as on the Zyxel's LAN.
+- **Secrets:** this repository is public, so the router's login, the Wi-Fi names and passwords, the WAN MAC and
+  the reservations' MACs are in the 1Password item `mikrotik-router` (Gembercluster). Terraform's 1Password
+  provider reads it as the user (desktop app or service account), in the `secrets/` module; Git keeps the names
+  and addresses. The state, with every value in plain text, is a Secret in the cluster (kubernetes backend).
+- **Gotchas:**
+  - Hairpin NAT is required: cert-manager checks HTTP-01 challenges through the public address from inside the
+    cluster.
+  - The provider creates firewall rules in any order: `routeros_move_items` orders the filter rules.
+  - The radios can't be created, only imported (`bootstrap.tf`; the provider's import takes `field=value`).
+  - The "drop all but LAN" input rule depends on the bridge being in LAN, or the first apply locks Terraform out.
+  - Both routers are 192.168.1.1 and Terraform needs 1Password (the internet) and the cluster (the state), so
+    the first apply happens after the cables move, with the PC on a phone hotspot for the internet.
+  - The 1Password data source drops fields outside a section; the item's fields all sit in sections.
+  - Terraform's mock providers can't fake the item's `section_map`, so the lookups are a module that
+    `tests/` replaces with `override_module`.
+- **Checked:** `terraform validate`, and `terraform test`: a plan against mock providers with made-up secrets
+  (MACs in capitals, a reservation without its MAC stops the plan). Terraform 1.17.3, routeros provider 1.99.1,
+  onepassword 3.4.1. A new CI job runs these; Dependabot bumps the providers.
+- **Not tested:** against a real router or the real 1Password item; neither is reachable from here. VLAN 300
+  comes from user reports, not from Odido.
