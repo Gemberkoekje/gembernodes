@@ -4359,7 +4359,7 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   threshold and for an `unavailable` sensor. A manual run went through all seven steps in 0.4 s; the push carried
   the rendered message ("Geen temperatuur meer sinds 03-12 10:10 ..."). Not tested: a real outage of the Shelly.
 
-## 2026-12-03 — home-assistant: the airco on a DHCP reservation, and the setpoints it missed (UI only)
+## 2026-12-03 — home-assistant, router: the airco on a DHCP reservation, and the setpoints it missed
 
 - **Why:** the airco's display stayed on 23 while Woonkamer asked for 21. The user had just given it a DHCP
   reservation on the Zyxel, 192.168.1.80; the old lease .46 no longer answered (no ping, ARP failed), and Gree
@@ -4375,5 +4375,9 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
     the code says otherwise (see the row). MAP.md: the reserved range now reaches .80. The plan's device row: .80.
 - **Checked:** read straight from the airco on .80 with greeclimate 3.5.2, from inside the pod: `Pow` 1, `Mod` 4
   (heat), `SetTem` 21.
-- **Not changed:** `router/network.tf` still has the Zyxel's 13 reservations, without the airco. The MikroTik
-  isn't in place yet (its Terraform object is suspended).
+- **Router:** `router/network.tf` gets the reservation too (`"Airco" = "192.168.1.80"`), so the MikroTik keeps
+  it when it replaces the Zyxel; the test's made-up item has a MAC for it. The Terraform object is still
+  suspended, so merging changes nothing on a router. **Before un-suspending it:** add a field `Airco` with the
+  airco's MAC to the `dhcp` section of the 1Password item `mikrotik-router`, or the plan stops on it.
+- **Checked (router):** OpenTofu isn't installed here, so `fmt`, `validate` and `test` are left to CI's `router`
+  job.

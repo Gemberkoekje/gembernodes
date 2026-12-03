@@ -97,8 +97,8 @@ All from the phone, with 1Password on it. The internet is down from step 4 until
    - https://gemberkoekje.nl from the phone on 4G (the forward) *and* on Wi-Fi (the hairpin).
    - The same public IP as on the Zyxel's Systeeminformatie page? If not, point the
      DNS records of gemberkoekje.nl at the new one.
-   - The lamps, dishwasher and sensor in Home Assistant (reservations .50-.71). Devices that got a
-     different address from the bootstrap move to their reservation within ten minutes (the
+   - The lamps, dishwasher, sensor and airco in Home Assistant (reservations .50-.80). Devices that
+     got a different address from the bootstrap move to their reservation within ten minutes (the
      bootstrap's short lease).
    - Tailscale: `tailscale status` on the PC or phone shows the cluster's subnet router as `direct`
      or `relay`. Relay works, just slower.

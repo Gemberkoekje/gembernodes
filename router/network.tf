@@ -32,6 +32,7 @@ locals {
     "Joula vaatwasser"       = "192.168.1.60"
     "Onbekend (.70)"         = "192.168.1.70" # On the Zyxel too; what it is isn't known yet.
     "SenseGuard sensor"      = "192.168.1.71"
+    "Airco"                  = "192.168.1.80"
   }
 }
 
