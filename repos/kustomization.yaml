@@ -12,3 +12,4 @@ resources:
   - csi-driver-nfs-repo.yaml
   - reflector-repo.yaml
   - traefik-repo.yaml
+  - tofu-controller-repo.yaml

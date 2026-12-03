@@ -1,0 +1,8 @@
+# The providers that tofu init downloads.
+.terraform/
+# The emergency route's backend (README.md), and any local state: it holds the passwords in plain text.
+backend_local.tf
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log

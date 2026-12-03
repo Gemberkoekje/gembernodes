@@ -1,0 +1,36 @@
+# The home router, a MikroTik hAP ax³ (router/README.md). tofu-controller plans router/ when main
+# changes and every hour, and applies the plan by itself: changes merged to main, and drift (changes
+# made by hand on the router) is put back. The state is the Secret
+# flux-system/tfstate-default-mikrotik-router.
+#
+# Suspended until the router is in place: set suspend to false once bootstrap.rsc has run and the
+# cables are moved (README.md, "When it arrives").
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: mikrotik-router
+  namespace: flux-system
+spec:
+  suspend: true
+  path: ./router
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  approvePlan: auto
+  interval: 1h
+  retryInterval: 5m
+  # The providers come from router/.terraform.lock.hcl, which Dependabot keeps current.
+  upgradeOnInit: false
+  # The 1Password provider (router/secrets/) reads the item mikrotik-router through Connect, with
+  # Connect's own token.
+  runnerPodTemplate:
+    spec:
+      env:
+        - name: OP_CONNECT_HOST
+          value: http://onepassword-connect.flux-system.svc.cluster.local:8080
+        - name: OP_CONNECT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: onepassword-token
+              key: token

@@ -63,3 +63,19 @@ updates:
       # dump isn't guaranteed to load back into it (#295 offered 19 for an 18 server).
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+
+  # The router's OpenTofu providers (router/), all in one pull request. CI plans it against mock
+  # providers first; once merged, tofu-controller uses the new providers on its next run, within the
+  # hour. Read the provider's changelog before merging: the router is what's at stake.
+  - package-ecosystem: opentofu
+    directory: /router
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Amsterdam
+    commit-message:
+      prefix: "deps"
+    groups:
+      opentofu:
+        patterns: ["*"]

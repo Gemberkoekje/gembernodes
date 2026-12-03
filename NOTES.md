@@ -4263,3 +4263,56 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   the Caddyfile, and the Deployment mounts `bovenbalk.html`.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk and
   https://gemberkoekje.nl/geneaducatie/bovenbalk show the three bars; `/` still shows the first mock.
+
+## 2026-12-03 — router: the MikroTik hAP ax³ as OpenTofu, applied by tofu-controller
+
+- **Why:** the router becomes code too. A MikroTik hAP ax³ is to replace the Odido Zyxel DX5401-B1, straight on
+  the ONT (Odido fibre: VLAN 300, DHCP). `router/` copies the Zyxel's settings, read from its pages on 2026-12-03:
+  192.168.1.1/24, DHCP .2–.199 with 1.1.1.1/8.8.8.8, the 13 reservations, 80/443 to Traefik, the two Wi-Fi
+  networks (WPA2/WPA3). The router isn't in place yet; MAP.md says so.
+- **How it reaches the router, without a PC** (the PC has no Wi-Fi, and the laptop shouldn't be needed):
+  - `router/bootstrap.rsc`: from the phone, the router fetches it from GitHub and runs
+    `/system reset-configuration ... keep-users=yes run-after-reset=bootstrap.rsc`. It brings up the internet,
+    the wired LAN, DHCP, the firewall and HTTPS, and has no secrets: only the Zyxel's WAN MAC, which the user
+    chose to keep in Git.
+  - tofu-controller (`infrastructure/tofu-controller`, chart 0.17) applies the rest: the Terraform object
+    `flux-system/mikrotik-router` (`configuration/router-terraform.yaml`) with `approvePlan: auto`. It runs on
+    every new commit on `main` (it watches the GitRepository) and every hour, which also puts back changes made
+    by hand. `suspend: true` until the cables are moved; the user flips it in the GitHub app.
+  - `bootstrap.tf` imports what the bootstrap made, found by name or comment (the routeros provider's
+    `field=value` import IDs). The radios can't be created, only imported.
+- **Changes against the Zyxel:** the pool skips .50–.99 (the reservations). WPS off. UPnP/NAT-PMP off: the Zyxel
+  had mappings for Tailscale (UDP 41641 to .201), the NAS's torrent client (6881 to .211, now a fixed forward) and
+  something on .128 (UDP 9308); `local.enable_upnp` turns it back on. IPv6 stays off, as on the Zyxel's LAN.
+- **Secrets:** this repository is public, so the router's login, the Wi-Fi names and passwords and the
+  reservations' MACs are in the 1Password item `mikrotik-router` (Gembercluster); Git keeps the names and
+  addresses. The OpenTofu 1Password provider reads it through Connect (`OP_CONNECT_HOST`/`OP_CONNECT_TOKEN` on
+  the runner pod, the token from Connect's own Secret `onepassword-token`). The state, with every value in plain
+  text, is tofu-controller's default: the Secret `flux-system/tfstate-default-mikrotik-router`. The runner's
+  RBAC is limited to `flux-system` (`runner.serviceAccount.namespacedRoleBindings`).
+- **Gotchas:**
+  - Hairpin NAT is required: cert-manager checks HTTP-01 challenges through the public address from inside the
+    cluster.
+  - The provider creates firewall rules in any order: `routeros_move_items` orders the filter rules.
+  - `bootstrap.rsc` and `bootstrap.tf` must agree on names and comments, and a resource the bootstrap doesn't
+    make must not get an import block. After a new bootstrap, delete the state Secret so the imports run again.
+  - OpenTofu's `tofu test` crashes on import blocks, even with `override_resource` ("Importing is not supported
+    in testing context"); Terraform's doesn't. The imports are `for_each` over `var.adopt_bootstrap`, which the
+    tests set to false.
+  - The 1Password data source drops fields outside a section; the item's fields all sit in sections. Mock
+    providers can't fake its `section_map`, so the lookups are a module that `tests/` replaces with
+    `override_module`.
+  - No backend block in `router/`: tofu-controller writes its own as `backend_override.tf` (kubernetes,
+    `secret_suffix` = the object's name). The README's PC route uses a gitignored `backend_local.tf` with the
+    same values.
+  - The tf-runner v0.17.0 image has OpenTofu 1.12.1 (its `runner.Dockerfile`); the CI job uses the same.
+  - The chart installs the AWS package by default (`awsPackage.install`); turned off.
+- **Checked:** `tofu fmt`, `validate` and `test` with OpenTofu 1.12.1 and 1.13.11: a plan against mock providers
+  with made-up secrets (MACs in capitals, ether1's MAC, eight filter rules, a reservation without its MAC stops
+  the plan). routeros provider 1.99.1, onepassword 3.4.1. `scripts/validate.py` passes, with the Terraform
+  object checked against its schema and the tofu-controller chart rendered. The state's name and the backend file
+  read from tofu-controller's v0.17.0 source.
+- **Not tested:** against a real router, the real 1Password item, or tofu-controller in the cluster; none is
+  reachable from here. VLAN 300 comes from user reports, not from Odido. Of the phone steps, the update commands,
+  the reset options and their two-minute limit, and `/interface wifi radio print detail` are checked against
+  MikroTik's documentation; none is tried on the router.

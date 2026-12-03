@@ -7,3 +7,4 @@ resources:
   - traefik-hsts.yaml
   - postgresql-cluster.yaml
   - grafana-database.yaml
+  - router-terraform.yaml

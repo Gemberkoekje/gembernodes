@@ -24,14 +24,15 @@ namespaces ─► repos ─► infrastructure ─┬─► configuration
 | [infrastructure/](infrastructure/) | Shared services, one folder each (see below) | `infrastructure` |
 | [infrastructure/tailscale/](infrastructure/tailscale/) | The Tailscale subnet router, applied on its own | `tailscale` |
 | [infrastructure/system-upgrade-plans/](infrastructure/system-upgrade-plans/) | k3s upgrade Plans | `system-upgrade-plans` |
-| [configuration/](configuration/) | Resources that need infrastructure's CRDs: the MetalLB address pool, cert-manager ClusterIssuers, Traefik's HSTS middleware, the PostgreSQL Cluster and Grafana's database in it | `configuration` |
+| [configuration/](configuration/) | Resources that need infrastructure's CRDs: the MetalLB address pool, cert-manager ClusterIssuers, Traefik's HSTS middleware, the PostgreSQL Cluster and Grafana's database in it, and the router's Terraform object | `configuration` |
 | [apps/](apps/) | One folder per app | `apps` |
 | [ingress/](ingress/) | The public routes: Gateway API HTTPRoutes, one `<app>-route.yaml` per app, plus the bare domain's redirect (`gemberkoekje-nl-route.yaml`) | `ingress` |
+| [router/](router/) | The home router as OpenTofu: a MikroTik hAP ax³, to replace the Odido Zyxel (not in place yet). `bootstrap.rsc` is its base configuration, which the router fetches from GitHub once; the rest is applied by tofu-controller. Secrets and MACs come from the 1Password item `mikrotik-router`; the state is the Secret `flux-system/tfstate-default-mikrotik-router` | none: tofu-controller applies it, through the Terraform object `flux-system/mikrotik-router` in [configuration/router-terraform.yaml](configuration/router-terraform.yaml), suspended until the router is in place ([router/README.md](router/README.md)) |
 | [archive/](archive/) | Manifests taken out of the cluster, kept just in case | none: not applied |
 
 Every folder has a `kustomization.yaml` listing its files: a new file only deploys once it's listed
 there. A new app usually touches four places: its Namespace in `namespaces/`, its folder in `apps/`,
-its Ingress in `ingress/` (if public), and its NFS volumes in `infrastructure/pvcs/`.
+its routes in `ingress/` (if public), and its NFS volumes in `infrastructure/pvcs/`.
 
 ## Network
 
@@ -41,6 +42,7 @@ embedded etcd. MetalLB hands out 192.168.1.230–.239 in L2 mode
 
 | Address | What answers |
 |---|---|
+| 192.168.1.1 | The router: the Odido Zyxel for now, to be replaced by the MikroTik in [router/](router/). Forwards public 80/443 to Traefik. DHCP hands out .2–.199; the devices with a reservation (lamps, dishwasher, sensor) sit on .50–.71 |
 | 192.168.1.201:8123 | Home Assistant, on gembernode-01's own network (hostNetwork) |
 | 192.168.1.211 | The QNAP NAS (NFS). It keeps a local backup and copies offsite nightly (Hybrid Backup Sync), which covers everything the cluster stores there. The volume holding the PVCs also gets a snapshot daily at 01:00 (Storage & Snapshots), from which single files can be restored |
 | 192.168.1.231 | Traefik: the router forwards public 80/443 here. Also serves Grafana at `/grafana` and the SpaceTraders dashboard (LAN only) |
@@ -88,7 +90,7 @@ every node.
 | PostgreSQL backup | [infrastructure/postgresql-backup/](infrastructure/postgresql-backup/) | Nightly at 01:00 UTC, written to a `qnap-nfs` volume |
 | SQLite backups | [apps/zeef/sqlite-backup.yaml](apps/zeef/sqlite-backup.yaml) | Nightly at 03:30 Amsterdam time: consistent copies of every SQLite database on `local-path` (Jellyfin, Chaptarr, Audiobookshelf, Maintainerr) to the `zeef/sqlite-backups` volume on the NAS. Restore steps in [apps/zeef/README.md](apps/zeef/README.md) |
 | qBittorrent config backup | [apps/zeef/qbittorrent-config-backup.yaml](apps/zeef/qbittorrent-config-backup.yaml) | Nightly at 03:40: `qBittorrent.conf` and `categories.json` to `zeef/sqlite-backups` (`qbittorrent/`). It fails instead of copying a config that looks reset (no WebUI password, no API key, save path off `/data`), so "Backup is stale" reports it |
-| **Secrets**: 1Password Connect and operator | [infrastructure/externalsecrets/](infrastructure/externalsecrets/) | Each `OnePasswordItem` (`vaults/Gembercluster/items/<name>`) becomes a Secret of the same name in its namespace. The items sit next to the app that uses them |
+| **Secrets**: 1Password Connect and operator | [infrastructure/externalsecrets/](infrastructure/externalsecrets/) | Each `OnePasswordItem` (`vaults/Gembercluster/items/<name>`) becomes a Secret of the same name in its namespace. The items sit next to the app that uses them. [router/](router/) reads its item (`mikrotik-router`) without an operator Secret: the OpenTofu 1Password provider asks Connect (`onepassword-connect.flux-system:8080`) directly, with Connect's own token (`onepassword-token`) |
 | Image pull secret `ghcr-login` | [infrastructure/reflector/](infrastructure/reflector/) | Reflector copies it into every namespace (a few apps also have their own copy as a `OnePasswordItem`) |
 | **NFS volumes**: StorageClass `qnap-nfs` | [infrastructure/nfs-provisioner/](infrastructure/nfs-provisioner/) | Most PVCs, kept in [infrastructure/pvcs/](infrastructure/pvcs/) (one file per namespace). On the NAS at `/gembernodes-pvcs/<namespace>/<pvc>` |
 | **Node disk**: StorageClass `local-path` | built into k3s | SQLite, which must stay off NFS: Jellyfin, Maintainerr, Audiobookshelf's config, Chaptarr. Also Home Assistant's config. Each pins its pod to one node. These volumes aren't on the NAS; the SQLite databases reach it through the nightly SQLite backups (row above), Home Assistant's config through its own backups |
@@ -146,6 +148,7 @@ Designs and runbooks live in Gemberkoekje/projects.
 | Traefik | `infrastructure/traefik` | Public entry point on .231, serving the Gateway API routes. Also holds the public Gateway (`gateway.yaml`) |
 | cert-manager | `infrastructure/certmanager` | Certificates |
 | 1Password Connect | `infrastructure/externalsecrets` | Secrets from the `Gembercluster` vault |
+| tofu-controller | `infrastructure/tofu-controller` | Runs OpenTofu for Terraform objects, in runner pods in `flux-system`. Its one user is the router ([router/](router/)) |
 | Reflector | `infrastructure/reflector` | Copies `ghcr-login` into namespaces |
 | CloudNativePG operator | `infrastructure/cloudnative-pg` → `cnpg-system` | Runs the PostgreSQL Cluster (`configuration/postgresql-cluster.yaml`) |
 | PostgreSQL, backup | `infrastructure/postgresql`, `infrastructure/postgresql-backup` | The database's secrets, its in-cluster name, the old Bitnami data (kept for a rollback); the nightly dump |
@@ -164,10 +167,14 @@ Designs and runbooks live in Gemberkoekje/projects.
 - [scripts/check_images.py](scripts/check_images.py) checks that the images a pull request adds or
   changes exist in their registries.
 - [.github/workflows/validate.yaml](.github/workflows/validate.yaml) runs both on every pull request,
-  and runs `validate.py` on pushes to `main`.
+  and runs `validate.py` on pushes to `main`. Its `router` job checks [router/](router/) on both:
+  `tofu fmt`, `validate`, and `test` (a plan against mock providers, with made-up secrets), with the
+  OpenTofu version of tofu-controller's runner.
 - [.github/dependabot.yml](.github/dependabot.yml) opens pull requests every Monday:
   - for newer image tags in `apps/` and `infrastructure/`, one per image across all folders;
-  - for GitHub Actions, all in one.
+  - for GitHub Actions, all in one;
+  - for the router's OpenTofu providers (`router/`), all in one. tofu-controller applies them once
+    merged.
 
   It leaves out:
   - the app images built by their own repositories (`ghcr.io/gemberkoekje/*`,
