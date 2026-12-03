@@ -4381,3 +4381,33 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   airco's MAC to the `dhcp` section of the 1Password item `mikrotik-router`, or the plan stops on it.
 - **Checked (router):** OpenTofu isn't installed here, so `fmt`, `validate` and `test` are left to CI's `router`
   job.
+
+## 2026-12-03 — home-assistant: the airco lower at night and in an empty living room (UI only)
+
+- **Why:** the user asked for a lower target at night and when they're not home, on the presence sensor (the
+  SenseGuard, "Sonoff Abitch" in Home Assistant). Their choices: night 23:00–08:00, eco (18 °C) for both.
+- **What:**
+  - The schedule helper "Airco overdag" (`schedule.airco_overdag`): 08:00–23:00, every day. Made in the UI, so
+    it's in `.storage/schedule` on the PVC.
+  - The automation "Airco woonkamer zuinig" (id `airco_woonkamer_zuinig`, `automations.yaml` on the PVC, written
+    with Home Assistant's YAML dumper, backup `automations.yaml.bak-1796291639`, then `automation.reload`). It
+    runs when the schedule changes, when the living room has been empty for `leeg_minuten` (60), when the
+    sensor sees someone, and at start-up. It works out comfort (daytime and someone in the room in the last
+    hour) or eco, and only moves between those two: eco from anything but eco or frost; comfort only from eco.
+    So a temperature set by hand survives until night or an empty room. Nothing while Woonkamer is off.
+  - README, "The airco and the Woonkamer thermostat": what it does and where the hour and the times are.
+- **Choices:**
+  - The SenseGuard sees the living room, not the house: an hour in the bedroom counts as away. The user chose it
+    over the phone's location (`person.gemberkoekje`, which reports fine: 319 updates in three days).
+  - An hour, not 30 minutes: in the sensor's first week (since 2026-11-28), of 156 empty spells starting
+    between 08:00 and 23:00, 122 were under 5 minutes, 18 over 30 minutes and 7 over an hour. The 30–60 minute
+    ones are short trips; dropping the setpoint for their last few minutes saves nothing and costs two beeps.
+  - A sensor that's `unavailable` doesn't count as empty, so a broken sensor leaves the daytime warm.
+  - `trigger_variables` reach the actions too (`components/automation/util.py` folds them into the run's
+    variables when there's no `variables:` block), so the hour is set in one place.
+  - Summer: nothing extra. Woonkamer keeps separate cooling presets (comfort 24, eco 26), so with Woonkamer
+    switched to cool the same automation keeps the empty room warmer.
+- **Checked:** a run by hand in the daytime with the user in the room: comfort wanted, comfort set, nothing
+  sent (trace: `overdag` true, `leeg` false). With Woonkamer put on eco by hand, a run set comfort again, and
+  the airco itself read back `SetTem` 21 (Woonkamer's regulated value): a preset change does make Versatile
+  Thermostat send. Not seen yet: the switch to eco at 23:00 or after an empty hour; its trace will show it.
