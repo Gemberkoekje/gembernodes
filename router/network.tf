@@ -11,6 +11,10 @@ locals {
   # Odido's internet VLAN on the fibre line. From user reports; README.md says how to confirm it.
   wan_vlan_id = 300
 
+  # The Zyxel's WAN MAC, also set by bootstrap.rsc: Odido may tie the line (and the public IP) to it.
+  # Not secret, so in Git; the other MACs are in 1Password.
+  wan_mac = "D4:1A:D1:A6:41:3B"
+
   # DHCP reservations, named as in Home Assistant (docs/home-assistant-plan.md). Each name needs a field
   # with the device's MAC in the "dhcp" section of the 1Password item (secrets/main.tf). Keep them in
   # .50-.99, outside the pool.
@@ -43,14 +47,13 @@ resource "routeros_interface_list" "lan" {
 
 # --- Internet: VLAN 300 on ether1, address by DHCP -------------------------------------------------
 
-# With the Zyxel's WAN MAC (from 1Password, secrets/main.tf), Odido's DHCP may hand out the same public
-# IP as before. Without that field ether1 keeps its own MAC. Removing it later doesn't restore the own
-# MAC: do that in WinBox (Interfaces → ether1 → Reset MAC Address).
+# Removing mac_address later doesn't restore ether1's own MAC: do that in WinBox (Interfaces → ether1
+# → Reset MAC Address).
 resource "routeros_interface_ethernet" "wan" {
   factory_name = "ether1"
   name         = "ether1"
   comment      = "To the Odido ONT"
-  mac_address  = module.secrets.wan_mac == null ? null : upper(module.secrets.wan_mac)
+  mac_address  = local.wan_mac
 }
 
 resource "routeros_interface_vlan" "wan" {
@@ -106,6 +109,7 @@ resource "routeros_ip_pool" "lan" {
   ranges = ["192.168.1.2-192.168.1.49", "192.168.1.100-192.168.1.199"]
 }
 
+# bootstrap.rsc starts it with 10-minute leases.
 resource "routeros_ip_dhcp_server" "lan" {
   name         = "lan"
   interface    = routeros_interface_bridge.lan.name

@@ -66,39 +66,41 @@ jobs:
         run: python scripts/validate.py
 
   router:
-    # The router's Terraform (router/README.md): formatting, validation, and a plan against mock
+    # The router's OpenTofu code (router/README.md): formatting, validation, and a plan against mock
     # providers with made-up secrets (router/tests/). Needs neither the router nor 1Password.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      TERRAFORM_VERSION: 1.17.3
+      # The OpenTofu in tofu-controller's runner image (TOFU_VERSION in its runner.Dockerfile, v0.17.0),
+      # so CI reads the code as the cluster does. Bump with tofu-controller.
+      TOFU_VERSION: 1.12.1
     defaults:
       run:
         working-directory: router
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Terraform
+      - name: Install OpenTofu
         run: |
           set -euo pipefail
           mkdir -p "$HOME/bin"
-          curl -sSfL --retry 3 -o /tmp/terraform.zip \
-            "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
-          unzip -q -o /tmp/terraform.zip terraform -d "$HOME/bin"
+          curl -sSfL --retry 3 -o /tmp/tofu.zip \
+            "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
+          unzip -q -o /tmp/tofu.zip tofu -d "$HOME/bin"
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
       - name: Format
-        run: terraform fmt -check -recursive -diff
+        run: tofu fmt -check -recursive -diff
 
-      # -backend=false: the state is in the cluster, which CI can't reach and doesn't need.
+      # -backend=false: tofu-controller adds the backend (the state in the cluster); CI doesn't need it.
       - name: Init
-        run: terraform init -backend=false -input=false
+        run: tofu init -backend=false -input=false
 
       - name: Validate
-        run: terraform validate
+        run: tofu validate
 
       - name: Test
-        run: terraform test
+        run: tofu test
 
   images:
     # The images a pull request adds or changes have to exist before it merges (scripts/check_images.py):

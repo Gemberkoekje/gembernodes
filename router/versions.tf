@@ -1,6 +1,9 @@
+# OpenTofu, as tofu-controller runs it in the cluster (configuration/router-terraform.yaml). The
+# state backend isn't here: tofu-controller sets its own, a Kubernetes Secret
+# (flux-system/tfstate-default-mikrotik-router). README.md has the emergency route from a PC.
 terraform {
-  # 1.7 for the mock providers in tests/.
-  required_version = ">= 1.7"
+  # 1.8 for the mock providers in tests/.
+  required_version = ">= 1.8"
 
   required_providers {
     routeros = {
@@ -12,22 +15,14 @@ terraform {
       version = "~> 3.4"
     }
   }
-
-  # The state holds every value in plain text, the passwords included: it lives in the cluster, as the
-  # Secret default/tfstate-default-mikrotik-router (with a Lease as the lock), not in Git or on a PC.
-  backend "kubernetes" {
-    secret_suffix = "mikrotik-router"
-    namespace     = "default"
-    config_path   = "~/.kube/config"
-  }
 }
 
-# Signs in from the environment: OP_ACCOUNT (the 1Password desktop app) or OP_SERVICE_ACCOUNT_TOKEN.
-# README.md has both.
+# Signs in from the environment. In the cluster: OP_CONNECT_HOST and OP_CONNECT_TOKEN, the Connect
+# server the 1Password operator already uses.
 provider "onepassword" {}
 
 # The REST API over HTTPS (www-ssl), which bootstrap.rsc switches on with a self-signed certificate;
-# hence insecure. The router only answers from the LAN.
+# hence insecure. The router only answers from the LAN, the cluster's nodes included.
 provider "routeros" {
   hosturl  = "https://192.168.1.1"
   username = module.secrets.router_username

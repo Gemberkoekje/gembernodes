@@ -1,0 +1,32 @@
+# tofu-controller: runs OpenTofu for Terraform objects, the way helm-controller runs Helm for
+# HelmReleases. Its one user is the home router (configuration/router-terraform.yaml, router/).
+# Its runner pods run in flux-system, the only namespace the chart lets them run in by default.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tofu-controller
+  namespace: flux-system
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: tofu-controller
+      version: "0.17.x"
+      sourceRef:
+        kind: HelmRepository
+        name: flux-iac
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+  values:
+    # The AWS package adds AWS resources (Terraform objects for AWS); nothing here uses AWS.
+    awsPackage:
+      install: false
+    # The runner reads and writes Secrets (the state) only in its own namespace, not in every one.
+    runner:
+      serviceAccount:
+        namespacedRoleBindings: true

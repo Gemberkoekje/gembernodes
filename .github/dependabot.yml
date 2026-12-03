@@ -64,9 +64,10 @@ updates:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
 
-  # The router's Terraform providers (router/), all in one pull request. Merging one changes nothing
-  # on the router until the next terraform apply; CI plans it against mock providers first.
-  - package-ecosystem: terraform
+  # The router's OpenTofu providers (router/), all in one pull request. CI plans it against mock
+  # providers first; once merged, tofu-controller uses the new providers on its next run, within the
+  # hour. Read the provider's changelog before merging: the router is what's at stake.
+  - package-ecosystem: opentofu
     directory: /router
     schedule:
       interval: weekly
@@ -76,5 +77,5 @@ updates:
     commit-message:
       prefix: "deps"
     groups:
-      terraform:
+      opentofu:
         patterns: ["*"]

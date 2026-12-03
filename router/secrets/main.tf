@@ -1,9 +1,9 @@
 # Everything secret or personal, from the 1Password item mikrotik-router in the Gembercluster vault
-# (this repository is public). A module of its own so tests/ can replace it with made-up values.
+# (this repository is public). A module of its own so tests/ can replace it with made-up values. In
+# the cluster it's read through the Connect server.
 #
 # The item: a Login, with the router's username and password, and these sections (only fields inside a
 # section are read):
-#   wan    mac       the Zyxel's WAN MAC (optional)
 #   2ghz   ssid      the 2.4 GHz network name, exactly as on the Zyxel
 #          password  its Wi-Fi password
 #   5ghz   ssid, password: the same for 5 GHz
@@ -37,12 +37,6 @@ output "router_username" {
 output "router_password" {
   value     = data.onepassword_item.router.password
   sensitive = true
-}
-
-output "wan_mac" {
-  description = "null when the item has no wan/mac field."
-  value       = try(local.sections["wan"].field_map["mac"].value, null)
-  sensitive   = true
 }
 
 output "wifi" {

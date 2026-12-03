@@ -47,4 +47,8 @@ resource "routeros_wifi" "radio" {
   configuration = {
     config = routeros_wifi_configuration.net[each.key].name
   }
+
+  # The lamps, dishwasher and sensor are Wi-Fi only: their reservations must exist before they connect,
+  # or they get a pool address.
+  depends_on = [routeros_ip_dhcp_server_lease.static]
 }

@@ -1,6 +1,7 @@
-# The providers that terraform init downloads. The state is in the cluster (versions.tf), but a local
-# copy must never reach Git either: it holds the passwords in plain text.
+# The providers that tofu init downloads.
 .terraform/
+# The emergency route's backend (README.md), and any local state: it holds the passwords in plain text.
+backend_local.tf
 *.tfstate
 *.tfstate.*
 *.tfplan

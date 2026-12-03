@@ -11,7 +11,7 @@ resource "routeros_system_ntp_client" "this" {
   servers = ["0.nl.pool.ntp.org", "1.nl.pool.ntp.org"]
 }
 
-# --- Management: HTTPS (Terraform), WinBox and SSH, from the LAN only; the rest off ---------------
+# --- Management: HTTPS (tofu-controller), WinBox and SSH, from the LAN only; the rest off --------
 
 locals {
   services = {

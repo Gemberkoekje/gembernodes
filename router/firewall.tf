@@ -16,7 +16,8 @@ locals {
     hw_offload           = null
   }
 
-  # Applied in this order (routeros_move_items below).
+  # Applied in this order (routeros_move_items below). The names are also the rules' comments, by which
+  # bootstrap.tf adopts the ones bootstrap.rsc made.
   filter_rules = [for r in [
     # To the router itself: answers to its own traffic, and anything from the LAN. The rest is dropped,
     # so the REST API, WinBox and SSH are LAN only.
@@ -46,7 +47,7 @@ resource "routeros_ip_firewall_filter" "rule" {
   hw_offload           = each.value.hw_offload
   comment              = each.key
 
-  # "Drop all but LAN" must not exist before the bridge is in LAN, or Terraform locks itself out.
+  # "Drop all but LAN" must not exist before the bridge is in LAN, or the first apply locks itself out.
   depends_on = [routeros_interface_list_member.lan, routeros_interface_list_member.wan]
 }
 
@@ -62,7 +63,8 @@ resource "routeros_ip_firewall_nat" "masquerade" {
   chain              = "srcnat"
   action             = "masquerade"
   out_interface_list = routeros_interface_list.wan.name
-  comment            = "LAN to the internet"
+  comment            = "masquerade" # bootstrap.rsc's; bootstrap.tf finds it by this
+
 }
 
 # 80 and 443 to Traefik, as on the Zyxel. dst-address-type=local catches the public address from
