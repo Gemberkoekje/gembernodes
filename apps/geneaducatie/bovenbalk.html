@@ -89,7 +89,7 @@
   /* ---------- All the photos ---------- */
   .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
   .photos figure { margin: 0; text-align: center; font-size: 0.85rem; }
-  .photos .tile { aspect-ratio: 1; border-radius: 6px; background: url("portretten.jpg") 0 0 / 600% 600% no-repeat; }
+  .photos .tile { aspect-ratio: 1; border-radius: 6px; background: url("portretten.webp") 0 0 / 600% 600% no-repeat; }
   .end { padding: 2rem 1rem 3rem; }
 </style>
 </head>
@@ -188,7 +188,7 @@
      so identical pieces fit together in a grid. Its outline spans x 0..46, y -6..40. */
   var PZ = "M0 0h14a6 6 0 1 1 12 0h14v14a6 6 0 1 1 0 12v14h-14a6 6 0 1 0-12 0h-14v-14a6 6 0 1 0 0-12z";
 
-  /* portretten.jpg: 34 sepia portraits of 200x200, six to a row, in this order. */
+  /* portretten.webp: 34 sepia portraits of 200x200, six to a row, in this order. */
   var NUMS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17",
               "21", "22", "23", "25", "29", "30", "31", "32", "33", "34", "35", "36", "38", "39", "40", "41", "42"];
   var COLS = 6, TILE = 200, SHEET = COLS * TILE;
@@ -213,7 +213,7 @@
     var t = order[n % order.length], c = t % COLS, r = Math.floor(t / COLS);
     return '<svg x="' + (cx - size / 2) + '" y="' + (cy - size / 2) + '" width="' + size + '" height="' + size + '"' +
       ' viewBox="' + (c * TILE + 2) + ' ' + (r * TILE + 2) + ' ' + (TILE - 4) + ' ' + (TILE - 4) + '">' +
-      '<image href="portretten.jpg" width="' + SHEET + '" height="' + SHEET + '"/></svg>';
+      '<image href="portretten.webp" width="' + SHEET + '" height="' + SHEET + '"/></svg>';
   }
 
   /* A piece centred on (cx, cy): the photo stays upright when the piece is turned. */
@@ -371,7 +371,7 @@
     var again = function () { buildAll(); };
     if (sheet.decode) { sheet.decode().then(again, again); } else { again(); }
   };
-  sheet.src = "portretten.jpg";
+  sheet.src = "portretten.webp";
 })();
 </script>
 </body>
