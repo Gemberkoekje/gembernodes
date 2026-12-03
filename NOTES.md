@@ -4578,3 +4578,16 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
 - **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/logo.webp returns `image/webp`, and `/bovenbalk` shows
   the logo in every header.
+
+## 2026-12-03 — geneaducatie: /bovenbalk gets a photo-size slider and a warmer sepia
+
+- **Why:** the user's follow-ups on the header-bar mock.
+- **Change:**
+  - `bovenbalk.html`: a "Grootte" slider from 50% to 150% (100% is the first version, 82% the default) sets how big
+    the photos are drawn behind the pieces. Below about 68% a photo is smaller than its piece, and a paper colour
+    fills the rest.
+  - `portretten.webp`: rebuilt with a warmer, three-colour sepia (154 KB, was 149 KB).
+  - The ConfigMap's keys and the Deployment are unchanged; the new hash rolls the pod.
+- **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk has the "Grootte" slider, and the photos are a
+  warmer brown.

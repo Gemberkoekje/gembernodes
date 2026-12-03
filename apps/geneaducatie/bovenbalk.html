@@ -40,6 +40,10 @@
   .choice[aria-pressed="true"]::before { content: "✓"; }
   .sw { display: inline-flex; border: 1px solid rgba(0, 0, 0, 0.25); }
   .sw i { width: 1.1rem; height: 1.1rem; }
+  .slider { align-items: center; }
+  .slider input[type="range"] { width: min(18rem, 100%); height: 2rem; accent-color: var(--accent); cursor: pointer; }
+  .slider output { font-weight: 700; min-width: 3.2rem; }
+  .hint { font-size: 0.95rem; }
   .why { margin: 0.9rem 0 0; font-size: 1rem; }
   .why ul { margin: 0.3rem 0 0; padding-left: 1.3rem; }
   .why code { font-family: inherit; font-size: 0.9rem; }
@@ -115,6 +119,13 @@
       <span class="opts"><button class="choice" type="button" data-wissel="rustig" aria-pressed="true">Rustig, om de 6 seconden</button>
       <button class="choice" type="button" data-wissel="vlot" aria-pressed="false">Vlot, om de 3 seconden</button>
       <button class="choice" type="button" data-wissel="uit" aria-pressed="false">Uit</button></span>
+    </div>
+    <div class="row">
+      <label class="ctl-label" for="grootte">Grootte</label>
+      <span class="opts slider"><input type="range" id="grootte" min="50" max="150" step="1" value="82">
+        <output id="grootte-waarde" for="grootte">82%</output>
+        <button class="choice" type="button" id="grootte-terug">Terug naar 82%</button>
+        <span class="hint">Hoger zoomt in op het gezicht, lager laat meer van de foto zien. Onder de 68% wordt een foto kleiner dan het puzzelstukje.</span></span>
     </div>
     <div class="why" data-for="groen">Het verloop zoals aangeleverd: groen links, geel rechts. Het logo is zelf ook groen en geel; een smalle gele rand zorgt dat de groene cirkel niet wegvalt tegen het groen van de balk.</div>
     <div class="why" data-for="geel">Dezelfde kleuren, maar omgedraaid: geel links, groen rechts. Het groene logo en de zwarte tekst staan dan op het lichte geel, en de portretjes zitten in het groen.</div>
@@ -194,9 +205,11 @@
   var uid = 0;
   var SPEEDS = { rustig: 6000, vlot: 3000, uit: 0 }, speed = "rustig";
   var FADE = 1600;
-  /* How big a photo is drawn behind a piece, in the piece's own units (its outline is 46 wide, so
-     anything from 46 up covers it, turned or not). Smaller shows more of the child. */
-  var PHOTO = 56;
+  /* How big a photo is drawn behind a piece, in the piece's own units: 68 times the size slider's
+     percentage (100% is the first version, 82% the default). A piece's outline is 46 wide, so below
+     about 68% a photo no longer covers it, and the paper colour behind it shows. */
+  var zoomPct = 82, ZOOM_DEFAULT = 82, PAPER = "#efd8a8";
+  function photoUnits() { return 68 * zoomPct / 100; }
 
   function shuffle() {
     order = NUMS.map(function (_, i) { return i; });
@@ -223,7 +236,7 @@
   function centred(cx, cy, k, rot, tilt) {
     return {
       piece: "translate(" + cx + " " + cy + ") rotate(" + rot + ") scale(" + k + ") translate(-23 -17)",
-      cx: cx, cy: cy, size: PHOTO * k, tilt: tilt || 0
+      cx: cx, cy: cy, size: photoUnits() * k, cover: 48 * k, tilt: tilt || 0
     };
   }
 
@@ -242,7 +255,7 @@
       var n = Math.max(1, Math.floor((AW - gap) / (s + gap)));
       var x0 = (AW - (n * s + (n - 1) * gap)) / 2 + s / 2;
       for (i = 0; i < n; i++) {
-        holes.push(kind === "rij" ? centred(x0 + i * (s + gap), AH / 2, k, 0) : { cx: x0 + i * (s + gap), cy: AH / 2, size: s });
+        holes.push(kind === "rij" ? centred(x0 + i * (s + gap), AH / 2, k, 0) : { cx: x0 + i * (s + gap), cy: AH / 2, size: s * photoUnits() / 56, disc: s });
       }
     } else if (kind === "speels") {
       var r = rng(7), x = AH * 0.2;
@@ -269,7 +282,7 @@
           lines += '<path class="ln" d="' + PZ + '" transform="' + t + '"/>';
           var inside = px >= 0 && px + 1.15 * c <= AW;
           var missing = (row === 0 && col % 4 === 1) || (row === 1 && col % 4 === 3);
-          if (inside && missing) { holes.push({ piece: t, cx: px + 23 * k, cy: py + 17 * k, size: PHOTO * k }); }
+          if (inside && missing) { holes.push({ piece: t, cx: px + 23 * k, cy: py + 17 * k, size: photoUnits() * k, cover: 48 * k }); }
         }
       }
       grid = '<g fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1.5" transform="translate(0 1)">' + lines + '</g>' +
@@ -321,9 +334,13 @@
     var st = stateFor(bar, holes.length);
     bar._holes = holes;
     // each hole's photo sits in its own group, where swap() fades the next one in
+    // and behind it a paper colour, for when the size slider makes the photo smaller than its hole
     var pic = function (h, i) {
       var turn = h.tilt ? ' transform="rotate(' + h.tilt + ' ' + h.cx + ' ' + h.cy + ')"' : "";
-      return '<g class="ph" data-i="' + i + '"' + turn + '>' + photo(st.shown[i], h.cx, h.cy, h.size) + '</g>';
+      var paper = h.disc
+        ? '<circle cx="' + h.cx + '" cy="' + h.cy + '" r="' + h.disc / 2 + '" fill="' + PAPER + '"/>'
+        : '<rect x="' + (h.cx - h.cover / 2) + '" y="' + (h.cy - h.cover / 2) + '" width="' + h.cover + '" height="' + h.cover + '" fill="' + PAPER + '"' + turn + '/>';
+      return paper + '<g class="ph" data-i="' + i + '"' + turn + '>' + photo(st.shown[i], h.cx, h.cy, h.size) + '</g>';
     };
 
     var defs = '<defs><linearGradient id="' + id + 'g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + W + '" y2="0">' +
@@ -337,7 +354,7 @@
     if (kind === "rondjes") {
       // Mom's idea: round portraits whose edge fades into the bar
       defs += holes.map(function (h, i) {
-        return '<mask id="' + id + 'r' + i + '"><circle cx="' + h.cx + '" cy="' + h.cy + '" r="' + h.size / 2 + '" fill="url(#' + id + 'f)"/></mask>';
+        return '<mask id="' + id + 'r' + i + '"><circle cx="' + h.cx + '" cy="' + h.cy + '" r="' + h.disc / 2 + '" fill="url(#' + id + 'f)"/></mask>';
       }).join("");
       body = '<rect width="' + W + '" height="' + H + '" fill="url(#' + id + 'g)"/><g transform="' + at + '">' +
         holes.map(function (h, i) { return '<g mask="url(#' + id + 'r' + i + ')">' + pic(h, i) + '</g>'; }).join("") + '</g>';
@@ -381,6 +398,18 @@
     try { localStorage.setItem("bovenbalk-wissel", speed); } catch (e) { /* not on a data: page */ }
   }
 
+  /* The size slider: redraws the bars at most once a frame while it is dragged. */
+  var redraw = 0;
+  function setZoom(v) {
+    v = Math.round(+v);
+    zoomPct = v >= 50 && v <= 150 ? v : ZOOM_DEFAULT;
+    document.getElementById("grootte").value = zoomPct;
+    document.getElementById("grootte-waarde").textContent = zoomPct + "%";
+    try { localStorage.setItem("bovenbalk-grootte", zoomPct); } catch (e) { /* not on a data: page */ }
+    if (!redraw) { redraw = requestAnimationFrame(function () { redraw = 0; buildAll(); }); }
+  }
+  document.getElementById("grootte").addEventListener("input", function (e) { setZoom(e.target.value); });
+
   /* Twice a second: each bar on screen whose turn it is changes one face. Each bar keeps its own
      slightly uneven beat, so the bars on screen don't all change at the same moment. */
   setInterval(function () {
@@ -419,6 +448,7 @@
     if (b.id === "shuffle") { shuffle(); bars.forEach(function (bar) { bar._st = null; }); buildAll(); }
     else if (b.hasAttribute("data-logo")) { setLogo(b.getAttribute("data-logo")); }
     else if (b.hasAttribute("data-wissel")) { setSpeed(b.getAttribute("data-wissel")); }
+    else if (b.id === "grootte-terug") { setZoom(ZOOM_DEFAULT); }
   });
 
   // All the photos, numbered as in the zip
@@ -436,6 +466,10 @@
   var pace = still ? "uit" : "rustig";
   try { pace = new URLSearchParams(location.search).get("wissel") || localStorage.getItem("bovenbalk-wissel") || pace; } catch (e) { /* keep it */ }
   setSpeed(pace);
+
+  var zoomStart = ZOOM_DEFAULT;
+  try { zoomStart = new URLSearchParams(location.search).get("grootte") || localStorage.getItem("bovenbalk-grootte") || ZOOM_DEFAULT; } catch (e) { /* keep it */ }
+  setZoom(zoomStart);
 
   var sheet = new Image();
   sheet.onload = function () {
