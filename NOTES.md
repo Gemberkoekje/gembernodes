@@ -4564,3 +4564,17 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
   files (see the WebP entry above).
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk has the "Wisselen" row, and a header on
   screen changes a face every few seconds.
+
+## 2026-12-03 — geneaducatie: /bovenbalk with the site's real logo, in the owner's colours only
+
+- **Why:** the user sent the site's logo (a green circle with pale-yellow puzzle pieces, in exactly #009933 and
+  #FFFF99) to replace the small drawn puzzle piece, and the site owner prefers her own colours over the suggested
+  softer scheme.
+- **Change:**
+  - `bovenbalk.html`: her colours only. A "Logo" choice offers the logo on the green end with a thin yellow glow (her
+    gradient as sent), or the gradient mirrored, so the logo sits on yellow.
+  - `logo.webp` (33 KB, 360x329): new. It joins the `geneaducatie-site` ConfigMap (under `binaryData`) and the "site"
+    volume's items. It came as a GIF, which Flux would drop like a JPEG (see the WebP entry above), hence WebP.
+- **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/logo.webp returns `image/webp`, and `/bovenbalk` shows
+  the logo in every header.
