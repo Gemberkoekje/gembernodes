@@ -264,6 +264,18 @@ firmware V3.4.M. Added 2026-12-03.
 | Presets (number entities on the device) | Heating: comfort 21, eco 18, boost 23, frost 16. Cooling: comfort 24, eco 26, boost 22 | They start at 30 °C |
 | Follow underlying temperature changes (a switch) | Off | So a change on the remote or in the Ewpe app is undone at the next regulation |
 
+**When the Shelly stops reporting**, Woonkamer carries on with the last temperature it got: it
+skips `unavailable` and `unknown`, and its safety mode never starts for a thermostat over a
+climate (hard-coded off in 10.6.6, `feature_safety_manager.py`, VT issue #99). The regulation keeps
+running on the frozen value, so its correction runs to the 2° limit: with comfort at 21 the airco
+gets 23 (frozen below 21) or 19 (frozen above). After a restart without a reading it sends the plain
+target. Woonkamer itself doesn't warn, so the automation **Shelly woonkamer stil**
+(`automations.yaml`, id `shelly_woonkamer_stil`) does: when the Shelly's "Laatst gezien" is older
+than 30 minutes, or its temperature is `unavailable`/`unknown`, for 5 minutes in a row, it creates a
+notification here and pushes one to the phones (`notify.notify`, tag `shelly_woonkamer_stil`). Once
+the Shelly reports again it dismisses the first and replaces the push with "weer terug". A restart
+during the wait loses the "weer terug".
+
 Gotchas:
 
 - **Creating a Versatile Thermostat switches the airco off.** It starts in `off`, with every
