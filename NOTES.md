@@ -4517,3 +4517,19 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
   `/config/data/subtitles/`.
 - **Checked:** after the restart `encoding.xml` still has both true, `/health` answers 200, no warnings or errors
   in the log. Not seen yet: a browser playback with `/cache` staying small.
+
+## 2026-12-03 — geneaducatie: /bovenbalk with the real children's photos
+
+- **Why:** the site owner sent 42 old children's portraits and two colour gradients (green to yellow, white to
+  yellow; black text only). The header-bar page now uses the photos instead of drawn placeholders, and has a
+  switch between those colours and a softer suggestion. It also gets a fourth idea: round photos with a soft edge.
+  The user OK'd putting these family photos online.
+- **Change:** `bovenbalk.html` replaced, and `portretten.jpg` (252 KB: 34 sepia tiles of 200x200, six to a row)
+  joins the `geneaducatie-site` ConfigMap and the "site" volume's items. Kustomize puts the JPEG under
+  `binaryData`; Caddy serves it at `/portretten.jpg`, where the page's relative link finds it, also under
+  `/geneaducatie/`. The pages and photo come to about 320 KB, under a ConfigMap's 1 MiB. Their source, and the
+  script that makes the tiles, is `Geneaducatie/mock/` in Gemberkoekje/projects.
+- **Checked:** `flux build kustomization apps --dry-run` passes; the ConfigMap holds `portretten.jpg` under
+  `binaryData`, and the Deployment mounts it.
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk shows the four bars with photos, and
+  https://geneaducatie.gemberkoekje.nl/portretten.jpg returns the image (`image/jpeg`).
