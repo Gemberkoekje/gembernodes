@@ -4533,3 +4533,19 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
   `binaryData`, and the Deployment mounts it.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk shows the four bars with photos, and
   https://geneaducatie.gemberkoekje.nl/portretten.jpg returns the image (`image/jpeg`).
+
+## 2026-12-03 — geneaducatie: the photos as WebP, because Flux left the JPEG out (apps was stuck)
+
+- **What broke:** after #327, the `apps` Kustomization failed: `kustomize build failed: ... file sources:
+  [Caddyfile index.html bovenbalk.html portretten.jpg]: open .../apps/geneaducatie/portretten.jpg: no such file or
+  directory`. That blocked every app in `apps`, and `ingress` with it (it waits for `apps`). Running pods were fine;
+  only new changes weren't applied. The cause is the same as kris's on 2026-11-27, already in these notes: the
+  GitRepository has no `spec.ignore`, so source-controller's default exclusions apply, and they drop `*.jpg`
+  (also `*.jpeg`, `*.png`, `*.gif`, ...). `flux build --dry-run` reads the checkout, not Flux's artifact, so it
+  passed.
+- **Fix:** `portretten.jpg` becomes `portretten.webp` (149 KB instead of 252 KB), in `kustomization.yaml`, the
+  "site" volume item and the page's links. `kustomization.yaml` now says why it must not be a JPEG.
+- **Lesson:** before adding a binary file to an app, check its extension against the default exclusions (GitRepository
+  docs, "Default exclusions"); `git ls-tree` shows what's in Git, not what reaches Flux.
+- **After the merge:** `kubectl -n flux-system get kustomization apps ingress` both Ready;
+  https://geneaducatie.gemberkoekje.nl/portretten.webp returns `image/webp` and `/bovenbalk` shows the photos.

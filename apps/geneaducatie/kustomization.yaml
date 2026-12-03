@@ -7,12 +7,13 @@ resources:
   - deployment.yaml
   - service.yaml
 
-# The pages, their photos and Caddy's config (deployment.yaml says why they are in Git). portretten.jpg
-# isn't text, so kustomize puts it under the ConfigMap's binaryData.
+# The pages, their photos and Caddy's config (deployment.yaml says why they are in Git). portretten.webp
+# isn't text, so kustomize puts it under the ConfigMap's binaryData. WebP, not JPEG: Flux leaves *.jpg,
+# *.png and *.gif out of its copy of this repo, and the build then fails (NOTES.md, 2026-11-27 kris).
 configMapGenerator:
   - name: geneaducatie-site
     files:
       - Caddyfile
       - index.html
       - bovenbalk.html
-      - portretten.jpg
+      - portretten.webp
