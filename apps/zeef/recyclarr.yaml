@@ -91,6 +91,10 @@ data:
           - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB
             reset_unmatched_scores:
               enabled: true
+            # -4000 instead of the guide's 0, so the foreign-dub penalties below (-2000 each, both
+            # can match) push a release down without rejecting it. Everything else in this profile
+            # that scores below 0 scores -10000, and stays rejected.
+            min_format_score: -4000
         # As the guide's hd-bluray-web template.
         custom_format_groups:
           add:
@@ -103,8 +107,67 @@ data:
                 - 09c60ba54fadb511c6986a7edec4da4b  # WiTH ASL
                 - 41e4baea7b10ddefc6609d52f742dacd  # WiTH BASL
                 - e205c5ba6be76b472903f4aec97fdb4b  # WiTH BSL
+        # Foreign dubs (2026-12-03). Multi-audio rips with a Russian, Italian or French dub next to
+        # the English track got through, and Jellyfin played the dub by default. The guide's
+        # language formats don't help: "Language: Not Original" only matches releases without the
+        # original audio. Both formats below score -2000, which puts a clean release of the same
+        # quality first even when the dubbed one comes from a top-tier group (+1800), yet still
+        # takes the dubbed one when it is all there is. Quality ranks before score, so a dubbed
+        # Bluray-1080p still beats a clean WEB-1080p.
+        # - Language: Extra Audio (ours, from settings.yml): any audio language besides the film's
+        #   original. Radarr reads the languages from the release title (iTA-ENG, RUS) and, after
+        #   the import, from the file's audio tracks, so a dubbed file scores lower and any clean
+        #   release of the same quality counts as an upgrade. Radarr's language condition can't
+        #   express "neither original nor English", so a non-English film with an English dub
+        #   matches too.
+        # - MULTi (the guide's): "MULTi" in the title means the original plus local dubs, but
+        #   Radarr parses it as the original language only.
+        custom_formats:
+          - trash_ids:
+              - d74e7e33ec515d47ca111b3b6aa313c6  # Language: Extra Audio
+              - 4b900e171accbfb172729b63323ea8ca  # MULTi
+            assign_scores_to:
+              - trash_id: d1d67249d3890e49bc12e275d989a7e9  # HD Bluray + WEB
+                score: -2000
         media_management:
           propers_and_repacks: do_not_prefer
+
+  # Recyclarr's own settings: a local source of custom formats, next to the guide's. Its path is
+  # relative to /config, where the CronJob mounts the JSON files below.
+  settings.yml: |
+    # yaml-language-server: $schema=https://schemas.recyclarr.dev/v9/settings-schema.json
+    resource_providers:
+      - name: gembernodes-radarr
+        type: custom-formats
+        service: radarr
+        path: custom-formats/radarr
+
+  # A custom format in the guide's JSON format, for Radarr. The trash_id is our own (an MD5, like
+  # the guide's) and must not collide with one in the guide. The condition is Radarr's "Language:
+  # Original" with "Except Language" ticked: it matches when any language other than the film's
+  # original one is present.
+  radarr-language-extra-audio.json: |
+    {
+      "trash_id": "d74e7e33ec515d47ca111b3b6aa313c6",
+      "trash_scores": {
+        "default": -2000
+      },
+      "trash_description": "An audio language besides the film's original one, such as a foreign dub next to the original track.",
+      "name": "Language: Extra Audio",
+      "includeCustomFormatWhenRenaming": false,
+      "specifications": [
+        {
+          "name": "Not Only Original Language",
+          "implementation": "LanguageSpecification",
+          "negate": false,
+          "required": true,
+          "fields": {
+            "value": -2,
+            "exceptLanguage": true
+          }
+        }
+      ]
+    }
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -164,13 +227,20 @@ spec:
                       name: zeef-stack
                       key: RADARR__AUTH__APIKEY
               volumeMounts:
-                # /config is an emptyDir holding only recyclarr.yml from the ConfigMap. Recyclarr 9
-                # creates no configs/, includes/ or settings.yml; it reads recyclarr.yml at the root.
+                # /config is an emptyDir holding only files from the ConfigMap: recyclarr.yml and
+                # settings.yml at the root, where Recyclarr 9 reads them (it creates no configs/,
+                # includes/ or settings.yml itself), and our Radarr custom formats under
+                # custom-formats/radarr/.
                 - name: config
                   mountPath: /config
                 - name: config-file
                   mountPath: /config/recyclarr.yml
                   subPath: recyclarr.yml
+                - name: config-file
+                  mountPath: /config/settings.yml
+                  subPath: settings.yml
+                - name: radarr-custom-formats
+                  mountPath: /config/custom-formats/radarr
                 - name: work
                   mountPath: /work
               resources:
@@ -186,5 +256,11 @@ spec:
             - name: config-file
               configMap:
                 name: recyclarr-config
+            - name: radarr-custom-formats
+              configMap:
+                name: recyclarr-config
+                items:
+                  - key: radarr-language-extra-audio.json
+                    path: language-extra-audio.json
             - name: work
               emptyDir: {}

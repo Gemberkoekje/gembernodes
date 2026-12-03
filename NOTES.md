@@ -4432,3 +4432,88 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
 - **Checked:** Woonkamer put on cool by hand kept its preset (comfort) and took the cooling value (24 °C; the
   airco in cool mode at 26, not cooling a 20 °C room). A run by hand then read a high of 8.8 °C, took the
   "back to heat" branch, ran the push, and the airco read back heat at 21. Not seen yet: a real 07:00 switch.
+
+## 2026-12-03 — Zeef: Radarr ranks foreign-dub releases lower (Language: Extra Audio, MULTi)
+
+To understand this, read the `radarr:` section and the `settings.yml` key in
+[apps/zeef/recyclarr.yaml](apps/zeef/recyclarr.yaml), then the entries "Zeef: a TRaSH anime profile in
+Recyclarr" (2026-11-07) and "Recyclarr 9: the CronJob runs the CLI" (2026-11-30).
+
+- **Why:** Coyote vs. Acme (Radarr movie 10) came in as `Coyote.Vs.Acme.2026.1080p.BDRip.NiTrID`, a Russian
+  HDRezka rip. Its audio is rus/rus/eng, with a Russian dub as the default track and a forced Russian subtitle,
+  so Jellyfin played it in Russian. Radarr's profile had no language rule at all.
+- **What Radarr knew, from its history:**
+  - At the grab (from TorrentDownload) it parsed the languages as English only. The title names no language,
+    and Radarr then falls back to the film's original language. No language rule could have stopped this grab.
+  - At the import it read the audio tracks (Radarr 6 takes a file's languages from media info) and stored
+    Russian + English.
+  - Two more of the 8 files have the same problem. Onward is French + English: `MULTi` was in the title, but
+    Radarr parsed it as English only. Project Hail Mary is Italian + English: the title said `iTA ENG`, and
+    Radarr parsed both at the grab. All 9 films have English as their original language.
+- **The guide has no rule for this.** Its Radarr `[Optional] Language Profiles` group
+  (`13856622cf7a6c9925d3a83f8812d679`, the counterpart of the one Sonarr adds) has "Language: Not Original"
+  (`d6e9318c875905d6cfb5bee961afcea9`), which matches when the original language is missing. Russian + English
+  contains English, so it doesn't match, and the profile's language setting (Original) already rejects releases
+  without the original language. Not added. The guide's MULTi (`4b900e171accbfb172729b63323ea8ca`) matches the
+  word in the title and has no score in this profile.
+- **The change:**
+  - Our own custom format **Language: Extra Audio**: Radarr's language condition "Original" with "Except
+    Language" ticked. It matches when any language other than the film's original one is present (Radarr
+    6.4's `LanguageSpecification`: `Languages.Any(l => l != original)`). Recyclarr 9 reads it from a local
+    `custom-formats` resource provider declared in `settings.yml`: a directory of JSON files in the guide's
+    format. The trash_id is our own MD5.
+  - The guide's **MULTi**, for titles that Radarr parses as the original language only.
+  - Both score -2000 in HD Bluray + WEB, and `min_format_score` goes from 0 to -4000, so a release with one or
+    both is ranked lower, not rejected. 2000 is more than the top tier bonus (+1800), so a clean release of the
+    same quality always wins. Everything else below 0 in this profile scores -10000 (17 formats), which stays
+    far below -4000 even with a tier bonus, so nothing else gets through.
+  - The CronJob mounts `settings.yml` at `/config/settings.yml` and the JSON in `/config/custom-formats/radarr/`.
+- **Limits:**
+  - Quality ranks before score (`DownloadDecisionComparer`), so a dubbed Bluray-1080p still beats a clean
+    WEB-1080p. Only -10000 would stop that, but then a film that only has dubbed releases waits. The task asked
+    to keep those as a fallback.
+  - A release whose title names no language, like Coyote's, still looks English at the grab. The format only
+    catches it after the import. A clean release of the same quality then counts as an upgrade (the cutoff
+    score is 10000).
+  - Radarr's language condition compares with one language, so "neither original nor English" can't be
+    expressed: a non-English film with original + English audio matches too. Today every film is English.
+- **Checked:**
+  - `recyclarr list custom-formats radarr` (the 9.0.0 image, run locally with these files mounted as the
+    CronJob does) lists `d74e7e33ec515d47ca111b3b6aa313c6` next to the guide's formats.
+  - `recyclarr sync radarr --preview` against the live Radarr (port-forward): it creates Language: Extra Audio
+    and MULTi, and changes HD Bluray + WEB: Minimum Format Score 0 → -4000, both scores 0 → -2000. Nothing else.
+  - `scripts/validate.py` in a Linux container with the CI's flux 2.10.0, kubeconform v0.8.0 and helm v4.3.1:
+    0 errors, 0 warnings.
+  - Not seen yet: the scores on the live files, since the format doesn't exist in Radarr before the first sync.
+- **After the merge:** run the job once. Coyote vs. Acme and Project Hail Mary should then show Language: Extra
+  Audio at -2000, and Onward -4000 (its scene name also has MULTi). Replacing them is the user's call. Never edit
+  the `.mkv` itself: it is a hardlink of a torrent that qBittorrent still seeds.
+
+## 2026-12-03 — zeef: Jellyfin's transcode cache evicted the pod; throttling and segment deletion on (UI setting)
+
+To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
+
+- **Why:** while the user watched Coyote vs. Acme in the browser, the kubelet evicted Jellyfin at 13:02
+  (Amsterdam): `Usage of EmptyDir volume "cache" exceeds the limit "8Gi"`. Its log (from Loki; the evicted
+  container's own log was gone) showed a remux from 12:53: video copied, the AC3 audio to AAC
+  (`-codec:v:0 copy -codec:a:0 libfdk_aac`), HLS segments in `/cache/transcodes`. `EnableThrottling` and
+  `EnableSegmentDeletion` were both false, so ffmpeg ran through the whole 11.3 GB film at disk speed and kept
+  every segment. It finished at 13:02:37; the eviction came 15 s later, 7 minutes into the film. Any large film a
+  browser can't direct-play would do the same.
+- **What:** both set to true in `/config/config/encoding.xml` on the pod (`ThrottleDelaySeconds` 180 and
+  `SegmentKeepSeconds` 720 left as they were): ffmpeg now stays about 3 minutes ahead of the player, and segments
+  older than 12 minutes are deleted. Edited by hand rather than in the dashboard, backup
+  `encoding.xml.bak-20261203` next to it, then the pod deleted so Jellyfin loaded it. The settings live in
+  `/config`, not Git, so `apps/zeef/jellyfin.yaml` now says the 8Gi cap depends on them.
+- **The question that led here (nothing changed for it):** "English subtitles" showed only Russian translations
+  of the signs. The file is a Russian release (`Coyote.Vs.Acme.2026.1080p.BDRip.NiTrID`, HDRezka tracks): default
+  audio Russian voice-over, default subtitle "Forced (HDRezka Studio)", signs only. The English "Full" and "SDH"
+  tracks are in it and correct. In subtitle mode "Default" Jellyfin follows the file's default flag; the fix is
+  per user (audio and subtitle language English, subtitle mode "Always"). Not with `mkvpropedit`: the file is a
+  hardlink of the torrent qBittorrent still seeds. Radarr took the release because its profile has no language
+  rule; that's a separate change.
+- **Gotcha:** Jellyfin extracts every text subtitle of a file in one pass over the whole file, over NFS: 7
+  minutes for this one, and until then no subtitle track shows. Afterwards they're cached in
+  `/config/data/subtitles/`.
+- **Checked:** after the restart `encoding.xml` still has both true, `/health` answers 200, no warnings or errors
+  in the log. Not seen yet: a browser playback with `/cache` staying small.
