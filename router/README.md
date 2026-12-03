@@ -16,7 +16,7 @@ Two steps, neither needs a PC:
 | File | What |
 |---|---|
 | `network.tf` | Internet (VLAN 300 on ether1, DHCP), LAN bridge (ether2-5), DHCP server and reservations, DNS, IPv6 off |
-| `firewall.tf` | MikroTik's default firewall, NAT, 80/443 to Traefik (with hairpin), 6881 to the NAS |
+| `firewall.tf` | MikroTik's default firewall, NAT, 80/443 to Traefik (with hairpin), 49160 to qBittorrent, 6881 to the NAS |
 | `wifi.tf` | One network per radio, WPA2/WPA3, WPS off |
 | `system.tf` | Name, clock, NTP, management (LAN only), UPnP/NAT-PMP (off) |
 | `secrets.tf`, `secrets/` | Everything secret or personal, read from 1Password |
@@ -92,7 +92,7 @@ All from the phone, with 1Password on it. The internet is down from step 4 until
    the quickest check). Then in the GitHub app, edit `configuration/router-terraform.yaml` on `main`:
    `suspend: true` → `suspend: false`, commit. Flux picks it up within a minute, and the first run
    takes some minutes more: the Wi-Fi comes back with the Zyxel's names, the reservations, and the
-   forwards to Traefik and the NAS.
+   forwards to Traefik, qBittorrent and the NAS.
 6. **Check:**
    - https://gemberkoekje.nl from the phone on 4G (the forward) *and* on Wi-Fi (the hairpin).
    - The same public IP as on the Zyxel's Systeeminformatie page? If not, point the
@@ -100,6 +100,8 @@ All from the phone, with 1Password on it. The internet is down from step 4 until
    - The lamps, dishwasher and sensor in Home Assistant (reservations .50-.71). Devices that got a
      different address from the bootstrap move to their reservation within ten minutes (the
      bootstrap's short lease).
+   - qBittorrent: the connection icon at the bottom of its web UI (hover it for the text) says
+     connected, not firewalled. It can take a few minutes after the forward appears.
    - Tailscale: `tailscale status` on the PC or phone shows the cluster's subnet router as `direct`
      or `relay`. Relay works, just slower.
    - `kubectl -n flux-system get terraform mikrotik-router`: Ready.

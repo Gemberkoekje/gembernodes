@@ -119,8 +119,8 @@ spec:
       targetPort: http
 ---
 # The peer port: the only part of Zeef the internet reaches (the router forwards TCP+UDP 49160
-# here). It speaks BitTorrent only; there is no web UI behind it. Local keeps the peers' real
-# addresses. Remove this Service and the router forward once the VPN sidecar is added.
+# here: router/firewall.tf). It speaks BitTorrent only; there is no web UI behind it. Local keeps the
+# peers' real addresses. Remove this Service and that forward once the VPN sidecar is added.
 apiVersion: v1
 kind: Service
 metadata:

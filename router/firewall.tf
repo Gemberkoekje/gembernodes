@@ -1,8 +1,9 @@
 # The firewall: MikroTik's own default rules (defconf), plus the forwards the Zyxel has now.
 
 locals {
-  traefik_ip = "192.168.1.231" # MetalLB address of the cluster's Traefik (MAP.md)
-  nas_ip     = "192.168.1.211"
+  traefik_ip     = "192.168.1.231" # MetalLB address of the cluster's Traefik (MAP.md)
+  qbittorrent_ip = "192.168.1.235" # MetalLB address of qBittorrent's peer port (apps/zeef/qbittorrent.yaml)
+  nas_ip         = "192.168.1.211"
 
   # Every key a rule below may use, so the list has one type; unset keys stay null.
   rule_keys = {
@@ -64,7 +65,6 @@ resource "routeros_ip_firewall_nat" "masquerade" {
   action             = "masquerade"
   out_interface_list = routeros_interface_list.wan.name
   comment            = "masquerade" # bootstrap.rsc's; bootstrap.tf finds it by this
-
 }
 
 # 80 and 443 to Traefik, as on the Zyxel. dst-address-type=local catches the public address from
@@ -95,7 +95,22 @@ resource "routeros_ip_firewall_nat" "traefik_hairpin" {
   comment       = "Hairpin to Traefik"
 }
 
-# The NAS's torrent client (libtorrent, port 6881), which now opens this itself through UPnP.
+# qBittorrent's peer port, TCP and UDP: the Service qbittorrent-peers in apps/zeef/qbittorrent.yaml,
+# which keeps the peers' own addresses. Without it, qBittorrent only reaches peers that accept
+# incoming connections themselves.
+resource "routeros_ip_firewall_nat" "qbittorrent" {
+  for_each          = toset(["tcp", "udp"])
+  chain             = "dstnat"
+  action            = "dst-nat"
+  in_interface_list = routeros_interface_list.wan.name
+  protocol          = each.key
+  dst_port          = "49160"
+  to_addresses      = local.qbittorrent_ip
+  comment           = "qBittorrent peers (${each.key})"
+}
+
+# A torrent client on the NAS (libtorrent 1.2.18, port 6881), which opened this on the Zyxel itself
+# through UPnP. Not the cluster's qBittorrent (libtorrent 2.0, above).
 resource "routeros_ip_firewall_nat" "nas_torrent" {
   for_each          = toset(["tcp", "udp"])
   chain             = "dstnat"

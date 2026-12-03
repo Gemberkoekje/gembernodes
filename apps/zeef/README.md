@@ -34,7 +34,8 @@ reachable only as `https://maintainerr.lan.gemberkoekje.nl`, where Caddy asks fo
 1Password item `lan-proxy`, see `infrastructure/lan-proxy/maintainerr-login.yaml`).
 
 The only thing the internet reaches is qBittorrent's peer port, `192.168.1.235:49160` (TCP and
-UDP, forwarded by the router). It speaks BitTorrent and has no web UI behind it.
+UDP). The MikroTik router forwards it (`router/firewall.tf`); the Odido Zyxel before it didn't. It
+speaks BitTorrent and has no web UI behind it.
 
 ## Rules for these manifests
 

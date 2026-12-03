@@ -70,6 +70,11 @@ run "plan" {
   }
 
   assert {
+    condition     = routeros_ip_firewall_nat.qbittorrent["tcp"].to_addresses == "192.168.1.235" && routeros_ip_firewall_nat.qbittorrent["udp"].dst_port == "49160"
+    error_message = "qBittorrent's peer port, TCP and UDP 49160, should go to its MetalLB address."
+  }
+
+  assert {
     condition     = length(routeros_ip_firewall_filter.rule) == 8
     error_message = "Expected MikroTik's eight default firewall rules."
   }

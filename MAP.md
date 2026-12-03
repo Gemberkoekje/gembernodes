@@ -42,14 +42,14 @@ embedded etcd. MetalLB hands out 192.168.1.230–.239 in L2 mode
 
 | Address | What answers |
 |---|---|
-| 192.168.1.1 | The router: the Odido Zyxel for now, to be replaced by the MikroTik in [router/](router/). Forwards public 80/443 to Traefik. DHCP hands out .2–.199; the devices with a reservation (lamps, dishwasher, sensor) sit on .50–.71 |
+| 192.168.1.1 | The router: the Odido Zyxel for now, to be replaced by the MikroTik in [router/](router/). Forwards public 80/443 to Traefik; the MikroTik also forwards qBittorrent's peer port (.235), which the Zyxel doesn't. DHCP hands out .2–.199; the devices with a reservation (lamps, dishwasher, sensor) sit on .50–.71 |
 | 192.168.1.201:8123 | Home Assistant, on gembernode-01's own network (hostNetwork) |
 | 192.168.1.211 | The QNAP NAS (NFS). It keeps a local backup and copies offsite nightly (Hybrid Backup Sync), which covers everything the cluster stores there. The volume holding the PVCs also gets a snapshot daily at 01:00 (Storage & Snapshots), from which single files can be restored |
 | 192.168.1.231 | Traefik: the router forwards public 80/443 here. Also serves Grafana at `/grafana` and the SpaceTraders dashboard (LAN only) |
 | 192.168.1.232 | PostgreSQL, for LAN clients: the Cluster's `postgres-lan` Service (in the cluster: `postgresql.flux-system.svc.cluster.local`) |
 | 192.168.1.233 | print-manager-test (80, 631, 8100, 8101) |
 | 192.168.1.234 | The Zeef web UIs, one port per app ([apps/zeef/README.md](apps/zeef/README.md)) |
-| 192.168.1.235 | qBittorrent's peer port (49160) |
+| 192.168.1.235 | qBittorrent's peer port (49160, TCP and UDP), which the MikroTik forwards from the internet ([router/firewall.tf](router/firewall.tf)) |
 | 192.168.1.236 | Caddy, the LAN proxy for `*.lan.gemberkoekje.nl` |
 | 192.168.1.237 | Mosquitto, the MQTT broker (1883, plain MQTT with a login) |
 

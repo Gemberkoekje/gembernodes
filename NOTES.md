@@ -4284,6 +4284,10 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
 - **Changes against the Zyxel:** the pool skips .50–.99 (the reservations). WPS off. UPnP/NAT-PMP off: the Zyxel
   had mappings for Tailscale (UDP 41641 to .201), the NAS's torrent client (6881 to .211, now a fixed forward) and
   something on .128 (UDP 9308); `local.enable_upnp` turns it back on. IPv6 stays off, as on the Zyxel's LAN.
+- **qBittorrent's peer port is forwarded** (TCP+UDP 49160 to .235), which the Zyxel didn't do, although
+  `apps/zeef` says the router does: the Zyxel's port forwarding page had only 80/443, and its UPnP table nothing
+  for 49160. The 6881 mapping to .211 there is libtorrent 1.2.18 on the NAS; the cluster's qBittorrent runs
+  libtorrent 2.0 (its image tag).
 - **Secrets:** this repository is public, so the router's login, the Wi-Fi names and passwords and the
   reservations' MACs are in the 1Password item `mikrotik-router` (Gembercluster); Git keeps the names and
   addresses. The OpenTofu 1Password provider reads it through Connect (`OP_CONNECT_HOST`/`OP_CONNECT_TOKEN` on
