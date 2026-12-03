@@ -284,7 +284,17 @@ id `airco_woonkamer_zuinig`) puts Woonkamer on eco: outside the schedule helper 
 once it is day and someone is in the living room, so at 08:00 it waits until you walk in. It only
 moves between comfort and eco: a temperature set by hand, or boost, stays until night or an empty
 room, frost always stays, and it does nothing while Woonkamer is off. In cooling, eco is the warmer
-preset (26 °C), so the same automation works in summer once Woonkamer is switched to cool.
+preset (26 °C), so the same automation works in summer.
+
+**Heating or cooling** is switched by the automation **Airco woonkamer verwarmen of koelen**
+(id `airco_woonkamer_seizoen`). Every morning at 07:00 it asks Met.no for today's high
+(`weather.get_forecasts` on `weather.thuis`, daily). 24 °C or more: Woonkamer goes from heat to
+cool; 16 °C or less: back to heat. Days in between change nothing, so it switches a few times a
+year rather than daily. Each switch pushes a message to the phones (tag `airco_woonkamer_seizoen`).
+It leaves Woonkamer alone when it is off or on another mode (auto, dry, fan only). The limits are
+`koelen_vanaf` and `verwarmen_tot` in the automation's `variables`. A forecast, not the temperature
+now, because spring and autumn have warm afternoons and cold nights: switching on the current
+temperature would flip the mode twice a day.
 
 - **The hour** is `leeg_minuten` in the automation's `trigger_variables`; the trigger's delay and
   the check in its actions both read it. An hour, because in its first week the sensor's empty

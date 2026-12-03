@@ -4411,3 +4411,24 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   sent (trace: `overdag` true, `leeg` false). With Woonkamer put on eco by hand, a run set comfort again, and
   the airco itself read back `SetTem` 21 (Woonkamer's regulated value): a preset change does make Versatile
   Thermostat send. Not seen yet: the switch to eco at 23:00 or after an empty hour; its trace will show it.
+
+## 2026-12-03 — home-assistant: the airco switches between heating and cooling by itself (UI only)
+
+- **Why:** the user asked whether Woonkamer switches from heating to cooling on its own, knowing the outside
+  temperature. It doesn't: Versatile Thermostat uses the outside temperature only in its regulation (`k_ext`).
+  Its "auto" mode passes the choice to the airco, which decides on its own sensor near the ceiling (about 2°
+  high), so it could cool a room that's fine.
+- **What:** the automation "Airco woonkamer verwarmen of koelen" (id `airco_woonkamer_seizoen`,
+  `automations.yaml` on the PVC, backup `automations.yaml.bak-1796292258`, then `automation.reload`). At 07:00 it
+  reads today's high from Met.no (`weather.get_forecasts`, daily, `forecast[0].temperature`): 24 °C or more and
+  Woonkamer on heat → cool; 16 °C or less and on cool → heat; a push via `notify.notify` either way. Nothing
+  when Woonkamer is off or on auto, dry or fan only. README, "The airco and the Woonkamer thermostat".
+- **Choices:**
+  - First written on the room (Shelly above 25 °C or below 19 °C for an hour) as well as the outside; the user
+    preferred the outside alone. On the temperature *now* that flips daily in spring and autumn (warm
+    afternoon, cold night), so it uses the day's forecast high, once a day. 16–24 °C is the band where nothing
+    changes; a living room rarely needs cooling below a 24 °C day.
+  - At 07:00, so the mode is right before the day starts; a restart that misses 07:00 skips that day.
+- **Checked:** Woonkamer put on cool by hand kept its preset (comfort) and took the cooling value (24 °C; the
+  airco in cool mode at 26, not cooling a 20 °C room). A run by hand then read a high of 8.8 °C, took the
+  "back to heat" branch, ran the push, and the airco read back heat at 21. Not seen yet: a real 07:00 switch.
