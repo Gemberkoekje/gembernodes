@@ -4549,3 +4549,18 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
   docs, "Default exclusions"); `git ls-tree` shows what's in Git, not what reaches Flux.
 - **After the merge:** `kubectl -n flux-system get kustomization apps ingress` both Ready;
   https://geneaducatie.gemberkoekje.nl/portretten.webp returns `image/webp` and `/bovenbalk` shows the photos.
+
+## 2026-12-03 — geneaducatie: /bovenbalk faces take turns, tilt with their pieces, zoomed out
+
+- **Why:** the user's follow-ups on the header-bar mock, for the site owner to judge.
+- **Change:** only `apps/geneaducatie/bovenbalk.html`:
+  - the portraits change one at a time, a slow 1.6 s fade. A "Wisselen" choice offers every 6 s (default),
+    every 3 s, or off. It's off for visitors who set "reduce motion", and only bars on screen change;
+  - in the scattered-pieces idea the photos lean with their pieces (the small tilt, not the quarter turns);
+  - faces are zoomed out: a photo is drawn about 20% smaller behind its piece, so whole heads show.
+- **No new files:** `portretten.webp`, the ConfigMap's keys and the Deployment stay as they are. The new
+  ConfigMap hash rolls the pod.
+- **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded
+  files (see the WebP entry above).
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk has the "Wisselen" row, and a header on
+  screen changes a face every few seconds.
