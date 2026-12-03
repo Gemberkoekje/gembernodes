@@ -42,7 +42,7 @@ embedded etcd. MetalLB hands out 192.168.1.230–.239 in L2 mode
 
 | Address | What answers |
 |---|---|
-| 192.168.1.1 | The router: the Odido Zyxel for now, to be replaced by the MikroTik in [router/](router/). Forwards public 80/443 to Traefik. DHCP hands out .2–.199; the devices with a reservation (lamps, dishwasher, sensor) sit on .50–.71 |
+| 192.168.1.1 | The router: the Odido Zyxel for now, to be replaced by the MikroTik in [router/](router/). Forwards public 80/443 to Traefik. DHCP hands out .2–.199; the devices with a reservation (lamps, dishwasher, sensor, airco) sit on .50–.80 |
 | 192.168.1.201:8123 | Home Assistant, on gembernode-01's own network (hostNetwork) |
 | 192.168.1.211 | The QNAP NAS (NFS). It keeps a local backup and copies offsite nightly (Hybrid Backup Sync), which covers everything the cluster stores there. The volume holding the PVCs also gets a snapshot daily at 01:00 (Storage & Snapshots), from which single files can be restored |
 | 192.168.1.231 | Traefik: the router forwards public 80/443 here. Also serves Grafana at `/grafana` and the SpaceTraders dashboard (LAN only) |

@@ -240,18 +240,19 @@ Tuya Local ever ships its own definition for one of these devices, delete ours.
 ## The airco and the Woonkamer thermostat
 
 The Sinclair airco in the living room is a Gree unit; its vendor app, Ewpe Smart, keeps working
-alongside. It is on 192.168.1.46 (a DHCP lease, not a reservation), MAC `58:0d:0d:3b:38:39`,
+alongside. It is on 192.168.1.80 (a DHCP reservation on the router), MAC `58:0d:0d:3b:38:39`,
 firmware V3.4.M. Added 2026-12-03.
 
 - **Airco** (`climate.580d0d3b3839`): Home Assistant's own Gree Climate integration, local over
   the LAN (UDP 7000, the newer GCM encryption). It finds the airco by broadcast, which needs
-  `hostNetwork`, and scans again every 5 minutes, so a new IP address heals itself. It takes whole
-  degrees only. The airco beeps at every command, and the integration has no switch to silence it.
+  `hostNetwork`, and scans again every 5 minutes, so a new IP address heals itself (but see the
+  gotchas). It takes whole degrees only. The airco beeps at every command, and the integration has no switch to silence it.
 - **Woonkamer** (`climate.woonkamer_woonkamer`): a Versatile Thermostat of the type "over a
   climate". It reads the room from the Shelly H&T
   (`sensor.woonkamer_shellyhtg3_9070695beb00_temperatuur`) and steers the airco's setpoint, because
   the airco's own sensor sits up near the ceiling and reads about 2° high. **Set the temperature
-  here, not on the airco.**
+  here, not on the airco.** The airco's display shows the setpoint Woonkamer sends, not the room
+  target, so it often reads a degree or two above it.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -261,14 +262,14 @@ firmware V3.4.M. Added 2026-12-03.
 | Auto fan | Off | The fan stays as it is set |
 | Minimum, maximum, step | 16, 30 and 0.5 °C | The airco's range; the room target in half degrees |
 | Outdoor temperature | `sensor.buitentemperatuur`: a template helper, `state_attr('weather.thuis', 'temperature')` (Met.no) | The form requires one; the regulation uses it a little |
-| Presets (number entities on the device) | Heating: comfort 21, eco 18, boost 23, frost 16. Cooling: comfort 24, eco 26, boost 22 | They start at 30 °C |
-| Follow underlying temperature changes (a switch) | Off | So a change on the remote or in the Ewpe app is undone at the next regulation |
+| Presets (number entities on the device) | Heating: comfort 20, eco 18, boost 23, frost 16. Cooling: comfort 24, eco 26, boost 22 | They start at 30 °C |
+| Follow underlying temperature changes (a switch) | Off | So a change on the remote or in the Ewpe app doesn't become Woonkamer's target. Woonkamer doesn't undo it either: it sends only when its own setpoint moves a whole degree from what it last sent, and an airco switched off on the remote stays off |
 
 **When the Shelly stops reporting**, Woonkamer carries on with the last temperature it got: it
 skips `unavailable` and `unknown`, and its safety mode never starts for a thermostat over a
 climate (hard-coded off in 10.6.6, `feature_safety_manager.py`, VT issue #99). The regulation keeps
-running on the frozen value, so its correction runs to the 2° limit: with comfort at 21 the airco
-gets 23 (frozen below 21) or 19 (frozen above). After a restart without a reading it sends the plain
+running on the frozen value, so its correction runs to the 2° limit: with comfort at 20 the airco
+gets 22 (frozen below 20) or 18 (frozen above). After a restart without a reading it sends the plain
 target. Woonkamer itself doesn't warn, so the automation **Shelly woonkamer stil**
 (`automations.yaml`, id `shelly_woonkamer_stil`) does: when the Shelly's "Laatst gezien" is older
 than 30 minutes, or its temperature is `unavailable`/`unknown`, for 5 minutes in a row, it creates a
@@ -281,6 +282,13 @@ Gotchas:
 - **Creating a Versatile Thermostat switches the airco off.** It starts in `off`, with every
   preset at 30 °C (log: "No previously saved temperature, setting to 30.0"). Set the presets first,
   then switch it to heat.
+- **Woonkamer never resends a setpoint the airco missed.** It compares with what it last sent, not
+  with the airco's setpoint. When the airco's IP address changes, Gree finds it again only at its
+  next scan (up to 5 minutes; reloading the integration does it at once), and what Woonkamer sent
+  in between is lost. The airco then keeps its old setpoint until Woonkamer's own value moves a
+  degree. To fix it at once, set the airco (`climate.580d0d3b3839`) to Woonkamer's
+  `regulated_target_temperature` attribute in Developer tools → Actions; Woonkamer ignores that
+  change and carries on from there.
 - **The Shelly stays on USB power.** On USB it reports about every 6 minutes; on battery much less
   often, and the regulation slows down with it.
 - **Versatile Thermostat 11.0.0** (a pre-release on 2026-12-02) moves its configuration to a

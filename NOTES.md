@@ -4358,3 +4358,22 @@ then the entry "Zeef: a TRaSH anime profile in Recyclarr" (2026-11-07).
   the same. The trigger template rendered False at 4.6 minutes since the last report, and True with a 2-minute
   threshold and for an `unavailable` sensor. A manual run went through all seven steps in 0.4 s; the push carried
   the rendered message ("Geen temperatuur meer sinds 03-12 10:10 ..."). Not tested: a real outage of the Shelly.
+
+## 2026-12-03 — home-assistant: the airco on a DHCP reservation, and the setpoints it missed (UI only)
+
+- **Why:** the airco's display stayed on 23 while Woonkamer asked for 21. The user had just given it a DHCP
+  reservation on the Zyxel, 192.168.1.80; the old lease .46 no longer answered (no ping, ARP failed), and Gree
+  Climate was still sending there.
+- **What:**
+  - Reloaded the Gree config entry from Developer tools (`homeassistant.reload_config_entry`), so it found the
+    airco on .80 at once instead of at its next 5-minute scan. It then read setpoint 23.
+  - Woonkamer didn't send again: Versatile Thermostat 10.6.6 compares its new value with what it last sent (21),
+    not with the airco's setpoint. Set the airco to 21 (its `regulated_target_temperature`) with
+    `climate.set_temperature` on `climate.580d0d3b3839`; "follow underlying" is off, so Woonkamer ignored that.
+  - README: the address, the gotcha, why the display isn't the room target, comfort now 20 (changed by the user
+    today), and the "follow underlying" row. That row said a change on the remote is undone at the next regulation;
+    the code says otherwise (see the row). MAP.md: the reserved range now reaches .80. The plan's device row: .80.
+- **Checked:** read straight from the airco on .80 with greeclimate 3.5.2, from inside the pod: `Pow` 1, `Mod` 4
+  (heat), `SetTem` 21.
+- **Not changed:** `router/network.tf` still has the Zyxel's 13 reservations, without the airco. The MikroTik
+  isn't in place yet (its Terraform object is suspended).

@@ -20,7 +20,7 @@ for the devices is fine; the vendor apps keep working alongside.
 | Itho Smartboiler Mono Plus | Climate Connect community integration (Marketplace, custom repository) | **Cloud only** | No local API exists; reverse-engineered, unofficial |
 | Joula "Diamond" mini dishwasher (Tuya), added 2026-11-15 | `tuya-local`, with our own definition ([apps/home-assistant/tuya-local/](../apps/home-assistant/tuya-local/)) | **Local** | On 192.168.1.60. Tuya Local had no definition, so it was mapped from a test run; a "vaat is klaar" notification uses its status `done` |
 | SONOFF SenseGuard Presence Core 24G (SNWF-06P24), added 2026-11-28 | MQTT integration, through Mosquitto ([apps/mosquitto/](../apps/mosquitto/)) | **Local** (MQTT discovery) | On 192.168.1.71. Over Matter it would give only presence and illuminance; SONOFF says MQTT adds settings and entities (it doesn't list them) |
-| Sinclair airco (Gree, Ewpe Smart app), added 2026-12-03 | Gree Climate (built in), steered by a Versatile Thermostat (Marketplace) on the living room's Shelly H&T | **Local** (LAN, Gree protocol) | On 192.168.1.46. Its own sensor reads about 2° high, so "Woonkamer" sets its setpoint from the Shelly ([README](../apps/home-assistant/README.md#the-airco-and-the-woonkamer-thermostat)) |
+| Sinclair airco (Gree, Ewpe Smart app), added 2026-12-03 | Gree Climate (built in), steered by a Versatile Thermostat (Marketplace) on the living room's Shelly H&T | **Local** (LAN, Gree protocol) | On 192.168.1.80 (a DHCP reservation). Its own sensor reads about 2° high, so "Woonkamer" sets its setpoint from the Shelly ([README](../apps/home-assistant/README.md#the-airco-and-the-woonkamer-thermostat)) |
 
 ## Decided
 
