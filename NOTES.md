@@ -4591,3 +4591,15 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
 - **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk has the "Grootte" slider, and the photos are a
   warmer brown.
+
+## 2026-12-03 — kasboek: "Uit spaargeld", planned expenses paid from savings (image bump)
+
+- **Why:** a planned purchase paid from savings (money moved from the savings account, then paid from
+  the payment account) pushed the salary-month burndown far below the line. In the private Kasboek
+  repo (PR #5, NOTES.md there), both lines can now be ticked "Uit spaargeld": they then stay out of
+  the month's spending, the averages, the burndown target's shape and the line. Kasboek asks about
+  lines of € 500 or more from the last year that weren't answered yet.
+- **Cluster:** only the image tag. No new route, volume, secret or setting; the new field lives in
+  the existing Marten documents (no migration needed).
+- **After the rollout:** the dashboard's "Aandacht" block shows "Grote bedragen deze maand: uit
+  spaargeld?" when there is something to answer.

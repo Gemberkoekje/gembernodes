@@ -22,7 +22,7 @@ spec:
       containers:
         - name: kasboek
           # Built by the private repo Gemberkoekje/Kasboek ("Build and Push"), tagged by commit sha.
-          image: ghcr.io/gemberkoekje/kasboek:9d48d73739e52f7836bc13e7a7bdaff3b1a4a1f7
+          image: ghcr.io/gemberkoekje/kasboek:49eb4ed99b4f499cbfa7d06037b5a6d038938b8c
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true
