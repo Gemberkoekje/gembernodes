@@ -1,10 +1,11 @@
-# A static design mock for the new qowaiv.org (Qowaiv/Qowaiv#766), served by Caddy from an NFS
-# volume (infrastructure/pvcs/qowaiv-mock.yaml). Set up like apps/ltr-hud. The page is one
-# self-contained HTML file: no fonts or scripts from elsewhere.
+# The new qowaiv.org (Qowaiv/Qowaiv#766), served by Caddy from an NFS volume
+# (infrastructure/pvcs/qowaiv-mock.yaml); set up like apps/ltr-hud. Two sites, picked by hostname in
+# the Caddyfile: the design mock (/srv/mock, one self-contained HTML file) and a test build of the
+# real site (/srv/preview, built with GitHub Pages' own Jekyll image from a Qowaiv branch).
 #
-# The volume's content isn't in Git. To update it, copy the files into the running pod:
-#   kubectl -n qowaiv-mock cp <file> <pod>:/srv/<file> -c caddy
-# (C:\git\projects\QowaivSite\mock\deploy-qowaiv-mock.sh builds the page and does this.)
+# The volume's content isn't in Git. Scripts in C:\git\projects\QowaivSite copy it into the pod:
+#   mock\deploy-qowaiv-mock.sh               the mock, into /srv/mock
+#   preview\deploy-qowaiv-preview.sh [branch] a build of that branch's docs/, into /srv/preview
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -70,33 +71,3 @@ spec:
         - name: caddy-config
           configMap:
             name: qowaiv-mock-caddy
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: qowaiv-mock-caddy
-  namespace: qowaiv-mock
-data:
-  # gemberkoekje.nl/qowaiv-mock reaches the pod with its path as is (ingress/qowaiv-mock-route.yaml):
-  # handle_path strips the prefix, and a bare /qowaiv-mock gets its slash so relative links work.
-  # no-cache: browsers revalidate (ETag), so a copied-in update shows on the next load.
-  Caddyfile: |
-    :8080 {
-      header Cache-Control "no-cache"
-
-      handle /ready {
-        respond "ok" 200
-      }
-
-      redir /qowaiv-mock /qowaiv-mock/ 308
-
-      handle_path /qowaiv-mock/* {
-        root * /srv
-        file_server
-      }
-
-      handle {
-        root * /srv
-        file_server
-      }
-    }

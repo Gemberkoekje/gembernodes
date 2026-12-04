@@ -1,0 +1,37 @@
+# Two sites from one pod, picked by hostname (design: QowaivSite/PREVIEW-DESIGN.md in projects):
+# - qowaiv-preview.gemberkoekje.nl: a test build of the new qowaiv.org, from /srv/preview. On its own
+#   hostname only: Jekyll links from the site root (/svo/date/), which would break under a path.
+# - everything else (qowaiv-mock.gemberkoekje.nl, gemberkoekje.nl/qowaiv-mock): the design mock, from
+#   /srv/mock. The bare-domain route passes /qowaiv-mock as is (ingress/qowaiv-mock-route.yaml):
+#   handle_path strips it, and a bare /qowaiv-mock gets its slash so relative links work.
+# no-cache: browsers revalidate (ETag), so a copied-in update shows on the next load.
+# noindex: a mock and a copy of qowaiv.org's docs must not turn up in search results next to qowaiv.org.
+(mock) {
+	root * /srv/mock
+	file_server
+}
+
+:8080 {
+	header Cache-Control "no-cache"
+	header X-Robots-Tag "noindex, nofollow"
+
+	handle /ready {
+		respond "ok" 200
+	}
+
+	@preview host qowaiv-preview.gemberkoekje.nl
+	handle @preview {
+		root * /srv/preview
+		file_server
+	}
+
+	redir /qowaiv-mock /qowaiv-mock/ 308
+
+	handle_path /qowaiv-mock/* {
+		import mock
+	}
+
+	handle {
+		import mock
+	}
+}

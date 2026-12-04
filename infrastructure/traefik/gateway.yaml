@@ -330,6 +330,20 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: qowaiv-mock
+    - name: https-qowaiv-preview
+      protocol: HTTPS
+      port: 8443
+      hostname: qowaiv-preview.gemberkoekje.nl
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: qowaiv-preview-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: qowaiv-mock
     - name: https-samenspelers
       protocol: HTTPS
       port: 8443
