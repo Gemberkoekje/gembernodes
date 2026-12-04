@@ -21,5 +21,6 @@ resources:
   - kluskat-route.yaml
   - ltr-hud-route.yaml
   - plotboek-generator-route.yaml
+  - qowaiv-mock-route.yaml
   - spacetraders-route.yaml
   - vortexplotboek-route.yaml

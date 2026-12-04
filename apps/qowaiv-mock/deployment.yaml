@@ -1,0 +1,102 @@
+# A static design mock for the new qowaiv.org (Qowaiv/Qowaiv#766), served by Caddy from an NFS
+# volume (infrastructure/pvcs/qowaiv-mock.yaml). Set up like apps/ltr-hud. The page is one
+# self-contained HTML file: no fonts or scripts from elsewhere.
+#
+# The volume's content isn't in Git. To update it, copy the files into the running pod:
+#   kubectl -n qowaiv-mock cp <file> <pod>:/srv/<file> -c caddy
+# (C:\git\projects\QowaivSite\mock\deploy-qowaiv-mock.sh builds the page and does this.)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qowaiv-mock
+  namespace: qowaiv-mock
+  labels:
+    app: qowaiv-mock
+spec:
+  replicas: 1
+  # One pod on a ReadWriteOnce volume: stop the old pod before the new one starts
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: qowaiv-mock
+  template:
+    metadata:
+      labels:
+        app: qowaiv-mock
+    spec:
+      containers:
+        - name: caddy
+          image: caddy:2.11.9-alpine
+          command:
+            - caddy
+          args:
+            - run
+            - --config
+            - /etc/caddy/Caddyfile
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "24Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          volumeMounts:
+            - name: site
+              mountPath: /srv
+            - name: caddy-config
+              mountPath: /etc/caddy
+              readOnly: true
+      volumes:
+        - name: site
+          persistentVolumeClaim:
+            claimName: qowaiv-mock-site
+        - name: caddy-config
+          configMap:
+            name: qowaiv-mock-caddy
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qowaiv-mock-caddy
+  namespace: qowaiv-mock
+data:
+  # gemberkoekje.nl/qowaiv-mock reaches the pod with its path as is (ingress/qowaiv-mock-route.yaml):
+  # handle_path strips the prefix, and a bare /qowaiv-mock gets its slash so relative links work.
+  # no-cache: browsers revalidate (ETag), so a copied-in update shows on the next load.
+  Caddyfile: |
+    :8080 {
+      header Cache-Control "no-cache"
+
+      handle /ready {
+        respond "ok" 200
+      }
+
+      redir /qowaiv-mock /qowaiv-mock/ 308
+
+      handle_path /qowaiv-mock/* {
+        root * /srv
+        file_server
+      }
+
+      handle {
+        root * /srv
+        file_server
+      }
+    }

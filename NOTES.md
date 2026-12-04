@@ -4616,3 +4616,23 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
 - **Grafana:** `kasboek_burndown_balance_euros` keeps its name and labels but now means the line
   without the fixed costs still to come, so the 09:00 warning compares variable spending. Only the
   metric's HELP text changed; no dashboard or alert edit needed.
+
+## 2026-12-04 — qowaiv-mock: a design mock for the new qowaiv.org on qowaiv-mock.gemberkoekje.nl
+
+To understand this, read [apps/qowaiv-mock/deployment.yaml](apps/qowaiv-mock/deployment.yaml) (its
+header and the Caddyfile), then [ingress/qowaiv-mock-route.yaml](ingress/qowaiv-mock-route.yaml).
+
+- **Why:** a mock of a new qowaiv.org (navigation, the root docs moved into `docs/`, a new look,
+  dark by default) for Qowaiv/Qowaiv#766, to show the Qowaiv maintainer without a claude.ai share.
+  Public, like the other apps: `qowaiv-mock.gemberkoekje.nl` and `gemberkoekje.nl/qowaiv-mock`.
+- **How:** a copy of ltr-hud (2026-11-17): Caddy serves `/srv` from an NFS volume
+  (`infrastructure/pvcs/qowaiv-mock.yaml`). The page isn't in Git; it changes with every review
+  round and is copied in with `kubectl cp` by `deploy-qowaiv-mock.sh` in
+  `C:\git\projects\QowaivSite\mock`, so a new version needs no pull request here.
+- **Decisions:** the same as ltr-hud: one replica with `Recreate` (ReadWriteOnce volume),
+  `Cache-Control: no-cache` so an update shows on the next load, and the bare-domain route passes
+  `/qowaiv-mock` as is for the Caddyfile to strip. Named `qowaiv-mock`, not `qowaiv`, so nobody
+  takes it for the real site.
+- **New listener:** `https-qowaiv-mock` on the public Gateway, and `qowaiv-mock` in
+  `https-gemberkoekje-nl`'s allowedRoutes. cert-manager issues `qowaiv-mock-tls` by itself.
+- **After the merge:** the volume starts empty (Caddy answers 404) until the deploy script has run.
