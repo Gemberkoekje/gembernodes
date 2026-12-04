@@ -1,6 +1,6 @@
-# The qowaiv.org design mock that apps/qowaiv-mock serves. Not in Git: it's copied in with kubectl cp
-# from C:\git\projects\QowaivSite\mock (apps/qowaiv-mock/deployment.yaml says how), so a new version
-# of the mock needs no pull request here.
+# The qowaiv.org design mock (/mock) and preview build (/preview) that apps/qowaiv-mock serves. Not in
+# Git: they're copied in with kubectl cp from C:\git\projects\QowaivSite (apps/qowaiv-mock/deployment.yaml
+# says how), so a new version needs no pull request here.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

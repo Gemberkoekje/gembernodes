@@ -4636,3 +4636,32 @@ header and the Caddyfile), then [ingress/qowaiv-mock-route.yaml](ingress/qowaiv-
 - **New listener:** `https-qowaiv-mock` on the public Gateway, and `qowaiv-mock` in
   `https-gemberkoekje-nl`'s allowedRoutes. cert-manager issues `qowaiv-mock-tls` by itself.
 - **After the merge:** the volume starts empty (Caddy answers 404) until the deploy script has run.
+
+## 2026-12-04 — qowaiv-mock: a preview host for the real site, noindex, the mock in its own folder
+
+To understand this, read [apps/qowaiv-mock/Caddyfile](apps/qowaiv-mock/Caddyfile), then the
+preview's listener in [infrastructure/traefik/gateway.yaml](infrastructure/traefik/gateway.yaml)
+and its route in [ingress/qowaiv-mock-route.yaml](ingress/qowaiv-mock-route.yaml). The design is
+`QowaivSite/PREVIEW-DESIGN.md` in projects.
+
+- **Why:** the real qowaiv.org redesign will be built on a Qowaiv branch, and must be reviewable
+  online before it reaches qowaiv.org (which only rebuilds from Qowaiv's `main`). And the mock was
+  indexable, next to the real qowaiv.org.
+- **How:** the qowaiv-mock pod serves two sites, picked by hostname: `qowaiv-preview.gemberkoekje.nl`
+  from `/srv/preview`, everything else (the mock's two addresses) from `/srv/mock`. The mock moved
+  out of the volume's root so the mock's address can't show the preview under `/preview/`. The
+  preview is built locally with GitHub Pages' own image (`ghcr.io/actions/jekyll-build-pages`) and
+  copied in by `QowaivSite/preview/deploy-qowaiv-preview.sh [branch]`.
+- **Decisions:** the preview has **no** `gemberkoekje.nl` path, against the public-routes rule:
+  Jekyll links from the site root (`/svo/date/`), which break under a path. `X-Robots-Tag: noindex,
+  nofollow` on everything the pod serves (the mock also has the meta tag), as for kris and
+  geneaducatie. The Caddyfile is now its own file through a `configMapGenerator`, so a change to it
+  rolls the pod (Caddy doesn't reload a changed ConfigMap).
+- **Tested:** the Caddyfile in `caddy:2.11.9-alpine` locally, with `Host` headers: both mock
+  addresses serve the mock (bare `/qowaiv-mock` gets its slash), the preview host serves
+  `/srv/preview` including sub-pages, `/preview/` on the mock's host is a 404, `/ready` answers on
+  any host, and every response carries `X-Robots-Tag`.
+- **New listener:** `https-qowaiv-preview`, for namespace `qowaiv-mock`. cert-manager issues
+  `qowaiv-preview-tls` by itself.
+- **After the merge:** both sites are empty until their deploy scripts have run; then remove the
+  old `/srv/index.html`.
