@@ -1,0 +1,65 @@
+# qowaiv-mock.gemberkoekje.nl through the public Gateway (infrastructure/traefik/gateway.yaml),
+# set up like every public route (CLAUDE.md, "Public routes"): the design mock for the new
+# qowaiv.org (Qowaiv/Qowaiv#766). Also on gemberkoekje.nl/qowaiv-mock.
+#
+# Port 80: redirect to HTTPS (308, so a POST stays a POST). cert-manager's ACME challenge routes on
+# the same listener match an exact path, so they take precedence over this catch-all.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: qowaiv-mock-redirect
+  namespace: qowaiv-mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: http
+  hostnames:
+    - qowaiv-mock.gemberkoekje.nl
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 308
+---
+# Port 443: the page. TLS ends at the Gateway; HSTS comes from Traefik's websecure entrypoint.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: qowaiv-mock
+  namespace: qowaiv-mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: https-qowaiv-mock
+  hostnames:
+    - qowaiv-mock.gemberkoekje.nl
+  rules:
+    - backendRefs:
+        - name: qowaiv-mock-service
+          port: 80
+---
+# gemberkoekje.nl/qowaiv-mock, on the shared https-gemberkoekje-nl listener.
+# The pod gets the path as is; its Caddyfile strips the prefix.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: qowaiv-mock-apex
+  namespace: qowaiv-mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: https-gemberkoekje-nl
+  hostnames:
+    - gemberkoekje.nl
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /qowaiv-mock
+      backendRefs:
+        - name: qowaiv-mock-service
+          port: 80

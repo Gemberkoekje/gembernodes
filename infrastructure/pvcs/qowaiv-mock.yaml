@@ -1,0 +1,15 @@
+# The qowaiv.org design mock that apps/qowaiv-mock serves. Not in Git: it's copied in with kubectl cp
+# from C:\git\projects\QowaivSite\mock (apps/qowaiv-mock/deployment.yaml says how), so a new version
+# of the mock needs no pull request here.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qowaiv-mock-site
+  namespace: qowaiv-mock
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: qnap-nfs
+  resources:
+    requests:
+      storage: 1Gi

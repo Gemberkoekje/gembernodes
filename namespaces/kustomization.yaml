@@ -34,6 +34,7 @@ resources:
 - cnpg-system-namespace.yaml
 - postgresql-namespace.yaml
 - ltr-hud-namespace.yaml
+- qowaiv-mock-namespace.yaml
 - geneaducatie-namespace.yaml
 - klaverjas-namespace.yaml
 - kris-namespace.yaml

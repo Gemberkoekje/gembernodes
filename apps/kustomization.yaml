@@ -25,6 +25,7 @@ resources:
   - frontpage
   - home-assistant
   - ltr-hud
+  - qowaiv-mock
   - geneaducatie
   - klaverjas
   - kris
