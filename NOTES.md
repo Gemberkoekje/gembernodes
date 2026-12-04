@@ -4603,3 +4603,16 @@ To understand this, read the comment at the top of `apps/zeef/jellyfin.yaml`.
   the existing Marten documents (no migration needed).
 - **After the rollout:** the dashboard's "Aandacht" block shows "Grote bedragen deze maand: uit
   spaargeld?" when there is something to answer.
+
+## 2026-12-04 — kasboek: "Vaste lasten", fixed costs out of the burndown line (image bump)
+
+- **Why:** fixed costs (rent, insurance, subscriptions) made the salary-month burndown hard to read.
+  In the private Kasboek repo (PR #6, NOTES.md there), Kasboek now suggests payees that come back
+  every month, quarter, half year or year, and they are confirmed or rejected one by one on a new
+  "Vaste lasten" page. A month's fixed costs are set aside at its start, so the line follows variable
+  spending only, and the dashboard lists the fixed costs still to come.
+- **Cluster:** only the image tag. No new route, volume, secret or setting. The answers are a new
+  Marten document type, which Marten creates by itself on first use (no migration step).
+- **Grafana:** `kasboek_burndown_balance_euros` keeps its name and labels but now means the line
+  without the fixed costs still to come, so the 09:00 warning compares variable spending. Only the
+  metric's HELP text changed; no dashboard or alert edit needed.
