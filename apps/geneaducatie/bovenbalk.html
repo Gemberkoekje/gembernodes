@@ -90,7 +90,7 @@
   /* ---------- All the photos ---------- */
   .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.75rem; margin: 1rem 0; }
   .photos figure { margin: 0; text-align: center; font-size: 0.85rem; }
-  .photos .tile { aspect-ratio: 1; border-radius: 6px; background: url("portretten.webp") 0 0 / 600% 600% no-repeat; }
+  .photos .tile { aspect-ratio: 1; border-radius: 6px; background: url("portretten.webp") 0 0 no-repeat; }
   .end { padding: 2rem 1rem 3rem; }
 </style>
 </head>
@@ -158,7 +158,7 @@
 
 <div class="text end">
   <h2>De foto's</h2>
-  <p>Deze 34 foto's staan in de balk, steeds in een andere volgorde. Kind 18, 19, 20, 24, 26, 27, 28 en 37 zijn weggelaten: die zijn kleiner dan 260 pixels en worden dan wazig.</p>
+  <p>Deze 42 foto's staan in de balk, steeds in een andere volgorde. Waar een opgeknapte versie is (de foto's met een "a" in de naam), staat die erin.</p>
   <div class="photos" id="photos"></div>
   <p>Voor de echte website:</p>
   <ul>
@@ -196,10 +196,10 @@
      so identical pieces fit together in a grid. Its outline spans x 0..46, y -6..40. */
   var PZ = "M0 0h14a6 6 0 1 1 12 0h14v14a6 6 0 1 1 0 12v14h-14a6 6 0 1 0-12 0h-14v-14a6 6 0 1 0 0-12z";
 
-  /* portretten.webp: 34 sepia portraits of 200x200, six to a row, in this order. */
-  var NUMS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17",
-              "21", "22", "23", "25", "29", "30", "31", "32", "33", "34", "35", "36", "38", "39", "40", "41", "42"];
-  var COLS = 6, TILE = 200, SHEET = COLS * TILE;
+  /* portretten.webp: 42 sepia portraits of 200x200, six to a row, in this order. */
+  var NUMS = [];
+  for (var n = 1; n <= 42; n++) NUMS.push((n < 10 ? "0" : "") + n);
+  var COLS = 6, ROWS = Math.ceil(NUMS.length / COLS), TILE = 200;
   var order = [];
   var logoMode = "groen";
   var uid = 0;
@@ -228,7 +228,7 @@
     var c = t % COLS, r = Math.floor(t / COLS);
     return '<svg x="' + (cx - size / 2) + '" y="' + (cy - size / 2) + '" width="' + size + '" height="' + size + '"' +
       ' viewBox="' + (c * TILE + 2) + ' ' + (r * TILE + 2) + ' ' + (TILE - 4) + ' ' + (TILE - 4) + '">' +
-      '<image href="portretten.webp" width="' + SHEET + '" height="' + SHEET + '"/></svg>';
+      '<image href="portretten.webp" width="' + COLS * TILE + '" height="' + ROWS * TILE + '"/></svg>';
   }
 
   /* A piece centred on (cx, cy), turned by rot degrees. The photo behind it follows only the small
@@ -454,7 +454,8 @@
   // All the photos, numbered as in the zip
   document.getElementById("photos").innerHTML = NUMS.map(function (num, t) {
     var c = t % COLS, r = Math.floor(t / COLS);
-    return '<figure><div class="tile" style="background-position:' + (c * 20) + '% ' + (r * 20) + '%"></div>Kind ' + num + '</figure>';
+    return '<figure><div class="tile" style="background-size:' + COLS * 100 + '% ' + ROWS * 100 + '%;background-position:' +
+      (c * 100 / (COLS - 1)) + '% ' + (r * 100 / (ROWS - 1)) + '%"></div>Kind ' + num + '</figure>';
   }).join("");
 
   var start = "groen";
