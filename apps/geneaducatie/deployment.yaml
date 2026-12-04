@@ -4,7 +4,7 @@
 # bar with puzzle pieces cut out, with old children's portraits from portretten.webp (34 photos of
 # 200x200 in one image) behind them, and the site's logo (logo.webp) on the left.
 #
-# Unlike ltr-hud, the pages are in Git, in this folder: about 250 KB together, under a ConfigMap's 1 MiB.
+# Unlike ltr-hud, the pages are in Git, in this folder: about 280 KB together, under a ConfigMap's 1 MiB.
 # kustomization.yaml turns them and the Caddyfile into the ConfigMap geneaducatie-site, whose name gets
 # a hash of its content, so a changed page rolls the pod by itself. A new page also needs an item
 # under the "site" volume below. Their source is Geneaducatie/mock/ in Gemberkoekje/projects.

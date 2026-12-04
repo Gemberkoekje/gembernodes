@@ -4684,3 +4684,14 @@ To understand this, read the `handle_errors` block at the end of
   preview pages, `/ready`, the mock's empty 404 and the bare `/qowaiv-mock` redirect are unchanged.
 - **After the merge:** nothing to do. The `configMapGenerator` gives the ConfigMap a new name, so
   the pod rolls by itself.
+
+## 2026-12-04 — geneaducatie: /bovenbalk with the owner's second batch of photos, all 42 children
+
+- **Why:** the owner sent better photos: fresh scans of all 42 children, and for 32 of them a restored, sharper copy.
+- **Change:**
+  - `portretten.webp`: rebuilt from them, the restored copy wherever there is one (180 KB, was 154 KB). All 42 are big
+    enough now, so none are left out (was 34). The sheet is 6 by 7 tiles, 1200x1400; it was 6 by 6.
+  - `bovenbalk.html`: the photo list has all 42, and the page takes the number of rows from the number of photos.
+  - The ConfigMap's keys and the Deployment are unchanged; the new hash rolls the pod. The site is about 280 KB now.
+- **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
+- **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk lists 42 photos at the bottom.
