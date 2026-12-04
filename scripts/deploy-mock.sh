@@ -81,8 +81,14 @@ if [ -z "$pod" ]; then
     exit 1
 fi
 
-if kubectl -n mock exec "$pod" -c caddy -- test -d "/srv/$name"; then
+# Answers "yes" or "no" on stdout. A failing `test -d` straight through kubectl would make kubectl print
+# "command terminated with exit code 1", and couldn't be told apart from kubectl failing to reach the pod.
+there="$(kubectl -n mock exec "$pod" -c caddy -- sh -c 'if [ -d "$1" ]; then echo yes; else echo no; fi' sh "/srv/$name")"
+if [ "$there" = yes ]; then
     echo "updates https://mock.gemberkoekje.nl/$name/"
+elif [ "$there" != no ]; then
+    echo "couldn't tell whether '$name' is on the volume: $there" >&2
+    exit 1
 elif [ "$new" = 1 ]; then
     echo "adds a new mock: https://mock.gemberkoekje.nl/$name/"
 else

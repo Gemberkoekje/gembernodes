@@ -4731,3 +4731,30 @@ To understand this, read the `handle_errors` block at the end of
 - **After the merge:** `scripts/deploy-mock.sh --new geneaducatie <projects>/Geneaducatie/mock`, then
   https://mock.gemberkoekje.nl/geneaducatie/bovenbalk shows the bar with the new photos of children 14, 18 and 32.
   `geneaducatie.gemberkoekje.nl` stays as it is until slice 2.
+
+## 2026-12-04 — mock: geneaducatie's old addresses redirect to mock.gemberkoekje.nl (slice 2)
+
+- **Why:** slice 2 of [docs/mock-site-plan.md](docs/mock-site-plan.md). Since slice 1 the geneaducatie mock is on
+  https://mock.gemberkoekje.nl/geneaducatie/ (copied in with `scripts/deploy-mock.sh --new` and checked: the files
+  online are byte-identical to `Geneaducatie/mock` in projects). The old copy here, a ConfigMap built from Git, goes.
+- **Change:**
+  - `ingress/mock-route.yaml`: `geneaducatie.gemberkoekje.nl/...` and `gemberkoekje.nl/geneaducatie/...` redirect
+    (301) to `mock.gemberkoekje.nl/geneaducatie/...`, keeping the rest of the path and the query string, from port 80
+    as well, so in one step. The routes live in namespace `mock`; the `https-geneaducatie` listener now admits `mock`
+    (it stays, with its certificate, to answer HTTPS for the redirect), and so does the bare domain's listener
+    instead of `geneaducatie`.
+  - Removed: `apps/geneaducatie` (Deployment, Service, ConfigMap with the pages), `ingress/geneaducatie-route.yaml` and
+    the `geneaducatie` namespace. The pages' source is `Geneaducatie/mock` in projects (projects#308); Git history has
+    the old manifests, so nothing goes to `archive/`.
+  - `scripts/deploy-mock.sh`: the "is this mock there yet?" probe asks the pod for yes or no, instead of letting
+    `test -d` fail through kubectl, which printed "command terminated with exit code 1" before every new mock.
+- **Gotcha:** a redirect that adds a prefix (`/` to `/geneaducatie`) was new here. Traefik's code (v3.7.20,
+  `pkg/middlewares/gatewayapi/redirect/request_redirect.go`) strips the matched prefix minus a trailing slash and
+  appends the rest with `url.JoinPath`, so `/` becomes `/geneaducatie/` and `/bovenbalk` `/geneaducatie/bovenbalk`,
+  with the query kept. The target is another host, so a request can't loop.
+- **Checked:** `flux build kustomization --dry-run` passes for namespaces, infrastructure, ingress and apps. The new
+  probe ran against the live pod: a missing name is refused without the kubectl line, and an update of geneaducatie
+  (the same files again) went through and left no working folders.
+- **After the merge:** `curl -I https://geneaducatie.gemberkoekje.nl/bovenbalk` gives a 301 to
+  `https://mock.gemberkoekje.nl/geneaducatie/bovenbalk`; the same from `http://`, from `/`, and from
+  `https://gemberkoekje.nl/geneaducatie/portretten.webp`. The `geneaducatie` namespace is gone.

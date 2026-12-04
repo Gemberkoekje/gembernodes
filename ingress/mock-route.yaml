@@ -2,7 +2,8 @@
 # public route (CLAUDE.md, "Public routes"): every design mock, a folder each (apps/mock).
 #
 # Unlike the rule, there is no gemberkoekje.nl/mock path: each mock has one address
-# (docs/mock-site-plan.md, C6). The mocks' old addresses will redirect here as they move.
+# (docs/mock-site-plan.md, C6). The old addresses of the mocks that moved here redirect to it: see the
+# end of this file.
 #
 # Port 80: redirect to HTTPS (308, so a POST stays a POST). cert-manager's ACME challenge routes on
 # the same listener match an exact path, so they take precedence over this catch-all.
@@ -42,3 +43,68 @@ spec:
     - backendRefs:
         - name: mock-service
           port: 80
+---
+# The old addresses of the mocks that moved here (docs/mock-site-plan.md, D4 and C7). Each keeps the rest of its
+# path, and its query string, on both ports, so it gets there in one step: geneaducatie.gemberkoekje.nl/bovenbalk
+# goes to mock.gemberkoekje.nl/geneaducatie/bovenbalk, and gemberkoekje.nl/geneaducatie/... keeps its path on the
+# new host. The old hostnames keep their HTTPS listeners (allowedRoutes: mock) and certificates, because they must
+# answer HTTPS to redirect. cert-manager's ACME challenge routes on port 80 match an exact path, so they still win.
+# Traefik joins the paths properly (pkg/middlewares/gatewayapi/redirect: the tail after the matched prefix is
+# appended with url.JoinPath): "/" becomes /geneaducatie/, "/bovenbalk" /geneaducatie/bovenbalk.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mock-old-geneaducatie
+  namespace: mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: http
+    - name: public
+      namespace: traefik
+      sectionName: https-geneaducatie
+  hostnames:
+    - geneaducatie.gemberkoekje.nl
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: mock.gemberkoekje.nl
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /geneaducatie
+            statusCode: 301
+---
+# The old bare-domain paths: the same path on the new host.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mock-old-apex
+  namespace: mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: http
+    - name: public
+      namespace: traefik
+      sectionName: https-gemberkoekje-nl
+  hostnames:
+    - gemberkoekje.nl
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /geneaducatie
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: mock.gemberkoekje.nl
+            statusCode: 301
