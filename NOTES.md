@@ -4665,3 +4665,22 @@ and its route in [ingress/qowaiv-mock-route.yaml](ingress/qowaiv-mock-route.yaml
   `qowaiv-preview-tls` by itself.
 - **After the merge:** both sites are empty until their deploy scripts have run; then remove the
   old `/srv/index.html`.
+
+## 2026-12-04 — qowaiv-mock: the preview serves its own 404 page
+
+To understand this, read the `handle_errors` block at the end of
+[apps/qowaiv-mock/Caddyfile](apps/qowaiv-mock/Caddyfile).
+
+- **Why:** the new qowaiv.org layout (Qowaiv branch `new-site-layout`, on the preview since today)
+  has a `404.html`, which GitHub Pages serves for every unknown address on qowaiv.org. On the
+  preview Caddy answered those with an empty 404, so the page couldn't be reviewed and a mistyped
+  link showed a blank screen.
+- **How:** `handle_errors 404` serves `/srv/preview/404.html` for the preview's hostname. Caddy keeps
+  the error's status, so it is still a 404, and the `X-Robots-Tag` header set before the error stays
+  on the response.
+- **Decisions:** the mock keeps Caddy's empty 404: it is one page, with nothing to show instead.
+- **Tested:** the Caddyfile in `caddy:2.11.9-alpine` locally, with `Host` headers: unknown preview
+  addresses (`/nope`, `/svo/Nope/`) give status 404 with the 404 page and `X-Robots-Tag`; real
+  preview pages, `/ready`, the mock's empty 404 and the bare `/qowaiv-mock` redirect are unchanged.
+- **After the merge:** nothing to do. The `configMapGenerator` gives the ConfigMap a new name, so
+  the pod rolls by itself.
