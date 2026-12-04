@@ -27,6 +27,5 @@ resources:
   - ltr-hud
   - qowaiv-mock
   - klaverjas
-  - kris
   - mosquitto
   - mock

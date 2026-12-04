@@ -36,6 +36,5 @@ resources:
 - ltr-hud-namespace.yaml
 - qowaiv-mock-namespace.yaml
 - klaverjas-namespace.yaml
-- kris-namespace.yaml
 - mosquitto-namespace.yaml
 - mock-namespace.yaml
