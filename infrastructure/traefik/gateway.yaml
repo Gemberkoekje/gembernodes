@@ -300,6 +300,20 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: ltr-hud
+    - name: https-mock
+      protocol: HTTPS
+      port: 8443
+      hostname: mock.gemberkoekje.nl
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: mock-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: mock
     - name: https-plotboek
       protocol: HTTPS
       port: 8443

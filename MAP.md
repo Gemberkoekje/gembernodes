@@ -123,6 +123,7 @@ every node.
 | kluskat | `apps/kluskat` | `kluskat.gemberkoekje.nl` | PostgreSQL |
 | kris | `apps/kris` | `kris.gemberkoekje.nl`, `gemberkoekje.nl/kris` | Nothing: a design mock of a site for all of Kristoffer Zegers' photos and AI images, static files kept in Git (`apps/kris/`, from `Kris/mock/` in projects) and served by Caddy from two generated ConfigMaps: the page, and the stand-in pictures. Those are WebP, because Flux's source-controller leaves `*.jpg`, `*.jpeg`, `*.gif` and `*.png` out of what it fetches from Git |
 | ltr-hud | `apps/ltr-hud` | `ltr-hud.gemberkoekje.nl`, `gemberkoekje.nl/ltr-hud` | NFS volume: static HUD mock pages for Limit Theory Redux, served by Caddy and copied in with `kubectl cp` (not in Git) |
+| mock | `apps/mock` | `mock.gemberkoekje.nl/<name>/`, a folder per design mock (no bare-domain path; `/` is a 404, so there is no list of mocks) | NFS volume: every design mock in a folder of its own, served by Caddy with no line per mock, and copied in with [scripts/deploy-mock.sh](scripts/deploy-mock.sh) (not in Git). The other mock apps move here one by one, their old addresses redirecting ([docs/mock-site-plan.md](docs/mock-site-plan.md)) |
 | mosquitto ([README](apps/mosquitto/README.md)) | `apps/mosquitto` | 192.168.1.237:1883 (LAN and Tailscale), `mosquitto.mosquitto.svc.cluster.local:1883` in the cluster | NFS volume (retained messages), 1Password item `mosquitto-secrets` (its users' passwords). Home Assistant and the LAN devices that speak MQTT (the SenseGuard presence sensor) log in to it |
 | plotboek-generator | `apps/plotboek-generator` | `plotboek.gemberkoekje.nl` | PostgreSQL. A CronJob resets the demo at 04:00 (Amsterdam) |
 | print-manager-test | `apps/print-manager-test` | 192.168.1.233 | NFS volume |
@@ -195,4 +196,6 @@ Designs and runbooks live in Gemberkoekje/projects.
   Bitnami PostgreSQL chart to CloudNativePG, and what's left to clean up.
 - [docs/home-assistant-plan.md](docs/home-assistant-plan.md): Home Assistant's phases, from deploy
   to the lamps, the boiler and its standby automation.
+- [docs/mock-site-plan.md](docs/mock-site-plan.md): one site for the design mocks, mock.gemberkoekje.nl,
+  and moving the mock apps there.
 - [apps/zeef/README.md](apps/zeef/README.md): Zeef's ports, apps and setup.

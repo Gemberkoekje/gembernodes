@@ -1,0 +1,72 @@
+# The design mocks on mock.gemberkoekje.nl, a folder per mock (mock.gemberkoekje.nl/geneaducatie/), served
+# by Caddy from an NFS volume (infrastructure/pvcs/mock.yaml); set up like apps/ltr-hud. Plan and decisions:
+# docs/mock-site-plan.md.
+#
+# The volume's content isn't in Git. scripts/deploy-mock.sh copies a mock's folder into the pod:
+#   scripts/deploy-mock.sh <name> <folder>          an update to a mock that is already there
+#   scripts/deploy-mock.sh --new <name> <folder>    a new mock (ask the user first)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock
+  namespace: mock
+  labels:
+    app: mock
+spec:
+  replicas: 1
+  # One pod on a ReadWriteOnce volume: stop the old pod before the new one starts
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mock
+  template:
+    metadata:
+      labels:
+        app: mock
+    spec:
+      containers:
+        - name: caddy
+          image: caddy:2.11.9-alpine
+          command:
+            - caddy
+          args:
+            - run
+            - --config
+            - /etc/caddy/Caddyfile
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "24Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          volumeMounts:
+            - name: site
+              mountPath: /srv
+            - name: caddy-config
+              mountPath: /etc/caddy
+              readOnly: true
+      volumes:
+        - name: site
+          persistentVolumeClaim:
+            claimName: mock-site
+        - name: caddy-config
+          configMap:
+            name: mock-caddy

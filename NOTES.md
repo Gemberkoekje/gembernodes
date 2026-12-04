@@ -4695,3 +4695,39 @@ To understand this, read the `handle_errors` block at the end of
   - The ConfigMap's keys and the Deployment are unchanged; the new hash rolls the pod. The site is about 280 KB now.
 - **Checked:** `flux build kustomization apps --dry-run` passes, also on a copy without Flux's default-excluded files.
 - **After the merge:** https://geneaducatie.gemberkoekje.nl/bovenbalk lists 42 photos at the bottom.
+
+## 2026-12-04 — mock: one site for the design mocks, mock.gemberkoekje.nl (slice 1)
+
+- **Why:** the user has more and more design mocks, and each change to one in Git was a pull request. Now every mock
+  gets a folder on `mock.gemberkoekje.nl` (`/geneaducatie/`, `/kris/`, ...), served like ltr-hud: Caddy reads an NFS
+  volume, and the files are copied in, so a new mock or an update needs no pull request. The user's decisions, the
+  design and the slices are in [docs/mock-site-plan.md](docs/mock-site-plan.md).
+- **Change:**
+  - `apps/mock`: Caddy on the `mock-site` volume (`infrastructure/pvcs/mock.yaml`, 2Gi), namespace `mock`. The
+    Caddyfile names no mock: `/<name>/` is the folder `/srv/<name>`, pages answer without `.html`, everything is
+    `noindex` and `no-cache`, dot-folders are hidden, and `/` is a 404 (the user wants no list of mocks).
+  - The route follows "Public routes": listener `https-mock` (certificate `mock-tls`) and `ingress/mock-route.yaml`.
+    No `gemberkoekje.nl/mock` path: the mocks' old bare-domain paths will redirect to `mock.gemberkoekje.nl` instead,
+    so each mock has one address.
+  - `scripts/deploy-mock.sh <name> <folder>`: copies a mock's web files (not its notes or build scripts) into
+    `/srv/.<name>.new` through `tar | kubectl exec`, then swaps that folder in, so deleted files go and nobody sees
+    half an update. A name that isn't there yet needs `--new`: a new mock going public needs the user's OK; updates
+    don't (the user's rule). `--list` shows what would go.
+- **Gotchas:**
+  - Caddy's `try_files` only matches a folder when the path ends in `/`, so it has no `{path}/index.html`: that would
+    serve `/geneaducatie` without its slash, and the page's relative links would point at the site root. Without it,
+    `file_server` redirects `/geneaducatie` to `/geneaducatie/` by itself.
+  - No `kubectl cp`: it reads `C:/...` as a pod name and copies one file at a time. Git Bash needs
+    `MSYS_NO_PATHCONV=1`, or `/srv/...` becomes a Windows path.
+  - The script sends a few lines of itself to the pod's busybox `sh`. With `core.autocrlf` a Windows checkout would
+    give it CRLF, and busybox reads the CR as part of a command (Git Bash itself doesn't mind). A new
+    `.gitattributes` keeps `*.sh` at LF.
+- **Checked:** `flux build kustomization --dry-run` passes for namespaces, infrastructure, ingress and apps
+  (`validate.py` runs in CI; kubeconform isn't on this machine). The Caddyfile ran in `caddy:2.11.9-alpine` on a test
+  volume: `/` 404, `/geneaducatie` 308 to `/geneaducatie/` (a relative Location, so it stays on HTTPS),
+  `/geneaducatie/bovenbalk` 200, `/.geneaducatie.old/...` 404, a folder without `index.html` 404, both headers on.
+  The script's copy-and-swap ran against a local folder: a stale file went, dot-files and notes stayed behind, and a
+  name with a space and an upper-case extension came through.
+- **After the merge:** `scripts/deploy-mock.sh --new geneaducatie <projects>/Geneaducatie/mock`, then
+  https://mock.gemberkoekje.nl/geneaducatie/bovenbalk shows the bar with the new photos of children 14, 18 and 32.
+  `geneaducatie.gemberkoekje.nl` stays as it is until slice 2.
