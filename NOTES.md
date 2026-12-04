@@ -4779,3 +4779,28 @@ To understand this, read the `handle_errors` block at the end of
 - **After the merge:** `curl -I https://kris.gemberkoekje.nl/` gives a 301 to `https://mock.gemberkoekje.nl/kris/`;
   the same from `http://`, for `/img/stand-in-01.webp`, and from `https://gemberkoekje.nl/kris/`. The `kris`
   namespace is gone, and geneaducatie's redirects still work.
+
+
+## 2026-12-04 — mock: ltr-hud moves to mock.gemberkoekje.nl/ltr-hud/ (slice 4)
+
+- **Why:** slice 4 of [docs/mock-site-plan.md](docs/mock-site-plan.md), as for kris in slice 3.
+- **Change:**
+  - The HUD mocks are on https://mock.gemberkoekje.nl/ltr-hud/ (copied in from `site/` in
+    `C:\git\LimitTheory\screenshots\mocks` with `scripts/deploy-mock.sh --new ltr-hud`; all 12 files match what
+    ltr-hud.gemberkoekje.nl served, byte for byte). That folder's `deploy-ltr-hud.sh` now builds `site/` and calls
+    `deploy-mock.sh` from a gembernodes checkout (`C:/git/gembernodes`, or the one `GEMBERNODES` names).
+  - `ingress/mock-route.yaml`: `ltr-hud.gemberkoekje.nl/...` and `gemberkoekje.nl/ltr-hud/...` redirect (301, path
+    and query kept, one step from port 80) to `mock.gemberkoekje.nl/ltr-hud/...`; a `#anchor` stays in the browser,
+    so it survives the redirect. The `https-ltr-hud` listener admits `mock`; the bare domain's listener no longer
+    lists `ltr-hud`.
+  - Removed: `apps/ltr-hud`, `ingress/ltr-hud-route.yaml`, the `ltr-hud` namespace and its PVC `ltr-hud-site`.
+    `qnap-nfs` deletes a volume with its claim, so its folder on the NAS goes too; it only held a copy of `site/`,
+    which is now on `mock-site` as well. Limit Theory isn't in Git, so `site/` and the mock site are the copies left.
+  - The comments in `apps/mock` and `apps/qowaiv-mock` no longer point at `apps/ltr-hud`.
+- **Checked:** `flux build kustomization --dry-run` passes for namespaces, infrastructure, ingress and apps.
+  `deploy-ltr-hud.sh` run against the mock site copies an unchanged build again (0 files differ), and stops with a
+  clear message when `GEMBERNODES` points at a checkout without `deploy-mock.sh`.
+- **After the merge:** `curl -I https://ltr-hud.gemberkoekje.nl/` gives a 301 to
+  `https://mock.gemberkoekje.nl/ltr-hud/`; the same from `http://`, for a page deeper in, and from
+  `https://gemberkoekje.nl/ltr-hud/`. The `ltr-hud` namespace and PVC are gone, and the kris and geneaducatie
+  redirects still work.

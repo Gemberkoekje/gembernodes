@@ -1,5 +1,5 @@
 # The new qowaiv.org (Qowaiv/Qowaiv#766), served by Caddy from an NFS volume
-# (infrastructure/pvcs/qowaiv-mock.yaml); set up like apps/ltr-hud. Two sites, picked by hostname in
+# (infrastructure/pvcs/qowaiv-mock.yaml). Two sites, picked by hostname in
 # the Caddyfile: the design mock (/srv/mock, one self-contained HTML file) and a test build of the
 # real site (/srv/preview, built with GitHub Pages' own Jekyll image from a Qowaiv branch).
 #

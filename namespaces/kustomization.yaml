@@ -33,7 +33,6 @@ resources:
 - home-automation-namespace.yaml
 - cnpg-system-namespace.yaml
 - postgresql-namespace.yaml
-- ltr-hud-namespace.yaml
 - qowaiv-mock-namespace.yaml
 - klaverjas-namespace.yaml
 - mosquitto-namespace.yaml

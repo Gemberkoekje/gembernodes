@@ -70,7 +70,6 @@ spec:
                   - frontpage
                   - hackerminigames
                   - klaverjas
-                  - ltr-hud
                   - mock
                   - plotboek-generator
                   - qowaiv-mock
@@ -289,6 +288,8 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: mock
+    # The ltr-hud mocks moved to mock.gemberkoekje.nl/ltr-hud/; this listener stays for the redirect
+    # (ingress/mock-route.yaml), which lives in namespace mock.
     - name: https-ltr-hud
       protocol: HTTPS
       port: 8443
@@ -302,7 +303,7 @@ spec:
           from: Selector
           selector:
             matchLabels:
-              kubernetes.io/metadata.name: ltr-hud
+              kubernetes.io/metadata.name: mock
     - name: https-mock
       protocol: HTTPS
       port: 8443
