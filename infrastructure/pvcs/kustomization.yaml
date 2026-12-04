@@ -12,3 +12,4 @@ resources:
 - ltr-hud.yaml
 - qowaiv-mock.yaml
 - mosquitto.yaml
+- mock.yaml

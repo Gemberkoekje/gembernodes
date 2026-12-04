@@ -1,0 +1,44 @@
+# mock.gemberkoekje.nl through the public Gateway (infrastructure/traefik/gateway.yaml), set up like every
+# public route (CLAUDE.md, "Public routes"): every design mock, a folder each (apps/mock).
+#
+# Unlike the rule, there is no gemberkoekje.nl/mock path: each mock has one address
+# (docs/mock-site-plan.md, C6). The mocks' old addresses will redirect here as they move.
+#
+# Port 80: redirect to HTTPS (308, so a POST stays a POST). cert-manager's ACME challenge routes on
+# the same listener match an exact path, so they take precedence over this catch-all.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mock-redirect
+  namespace: mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: http
+  hostnames:
+    - mock.gemberkoekje.nl
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 308
+---
+# Port 443: the mocks. TLS ends at the Gateway; HSTS comes from Traefik's websecure entrypoint.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mock
+  namespace: mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: https-mock
+  hostnames:
+    - mock.gemberkoekje.nl
+  rules:
+    - backendRefs:
+        - name: mock-service
+          port: 80

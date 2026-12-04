@@ -1,0 +1,24 @@
+# mock.gemberkoekje.nl: every design mock in a folder of its own on the volume (/srv/<name>), served at
+# /<name>/. Nothing here names a mock, so a new one is only a new folder (scripts/deploy-mock.sh).
+# no-cache: browsers revalidate (ETag), so a copied-in update shows on the next load.
+# noindex: mocks of real sites must not turn up in search results next to the real ones.
+# try_files: a page answers without its .html too (/geneaducatie/bovenbalk is bovenbalk.html). A folder
+#   asked without its slash (/geneaducatie) gets one from file_server, so relative links work.
+# hide .*: deploy-mock.sh's working folders (/srv/.<name>.new, .<name>.old) are never served.
+# The root has no index.html and file_server doesn't browse, so / is a 404: there is no list of mocks.
+:8080 {
+	header Cache-Control "no-cache"
+	header X-Robots-Tag "noindex, nofollow"
+
+	handle /ready {
+		respond "ok" 200
+	}
+
+	handle {
+		root * /srv
+		try_files {path} {path}.html
+		file_server {
+			hide .*
+		}
+	}
+}

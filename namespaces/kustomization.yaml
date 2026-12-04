@@ -39,3 +39,4 @@ resources:
 - klaverjas-namespace.yaml
 - kris-namespace.yaml
 - mosquitto-namespace.yaml
+- mock-namespace.yaml

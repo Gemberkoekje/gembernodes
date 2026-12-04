@@ -30,3 +30,4 @@ resources:
   - klaverjas
   - kris
   - mosquitto
+  - mock

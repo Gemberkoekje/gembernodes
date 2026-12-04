@@ -1,0 +1,15 @@
+# The design mocks that apps/mock serves on mock.gemberkoekje.nl, a folder per mock. Not in Git: they're
+# copied in with scripts/deploy-mock.sh from each mock's own folder, so a new mock or an update needs no
+# pull request here.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mock-site
+  namespace: mock
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: qnap-nfs
+  resources:
+    requests:
+      storage: 2Gi
