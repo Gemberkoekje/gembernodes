@@ -1,7 +1,7 @@
 # One site for the design mocks: mock.gemberkoekje.nl
 
-**Status: slice 1 built 2026-12-04** (the site, `apps/mock`, and `scripts/deploy-mock.sh`); after its merge,
-geneaducatie is copied in. Slice 2 is next.
+**Status: slices 1 and 2 built 2026-12-04.** The site (`apps/mock`, `scripts/deploy-mock.sh`) is live with
+geneaducatie on it, and geneaducatie's old addresses redirect there. Slice 3 (kris) is next.
 
 Goal: every design mock at `https://mock.gemberkoekje.nl/<name>/`, served the way ltr-hud is (Caddy reading
 an NFS volume, files copied in, not in Git), so a new mock or an update needs no pull request. The old

@@ -68,11 +68,11 @@ spec:
                   - ebi-cs-api
                   - file-server
                   - frontpage
-                  - geneaducatie
                   - hackerminigames
                   - klaverjas
                   - kris
                   - ltr-hud
+                  - mock
                   - plotboek-generator
                   - qowaiv-mock
                   - vortexplotboek
@@ -216,6 +216,8 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: file-server
+    # The geneaducatie mock moved to mock.gemberkoekje.nl/geneaducatie/; this listener stays for the redirect
+    # (ingress/mock-route.yaml), which lives in namespace mock.
     - name: https-geneaducatie
       protocol: HTTPS
       port: 8443
@@ -229,7 +231,7 @@ spec:
           from: Selector
           selector:
             matchLabels:
-              kubernetes.io/metadata.name: geneaducatie
+              kubernetes.io/metadata.name: mock
     - name: https-hackerminigames
       protocol: HTTPS
       port: 8443
