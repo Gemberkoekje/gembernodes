@@ -4758,3 +4758,24 @@ To understand this, read the `handle_errors` block at the end of
 - **After the merge:** `curl -I https://geneaducatie.gemberkoekje.nl/bovenbalk` gives a 301 to
   `https://mock.gemberkoekje.nl/geneaducatie/bovenbalk`; the same from `http://`, from `/`, and from
   `https://gemberkoekje.nl/geneaducatie/portretten.webp`. The `geneaducatie` namespace is gone.
+
+## 2026-12-04 — mock: kris moves to mock.gemberkoekje.nl/kris/ (slice 3)
+
+- **Why:** slice 3 of [docs/mock-site-plan.md](docs/mock-site-plan.md), as for geneaducatie in slice 2.
+- **Change:**
+  - The kris mock is on https://mock.gemberkoekje.nl/kris/ (copied in from `Kris/mock` in projects with
+    `scripts/deploy-mock.sh --new kris`; all 17 files match what kris.gemberkoekje.nl served, line endings aside).
+  - `ingress/mock-route.yaml`: `kris.gemberkoekje.nl/...` and `gemberkoekje.nl/kris/...` redirect (301, path and
+    query kept, one step from port 80) to `mock.gemberkoekje.nl/kris/...`. The `https-kris` listener admits `mock`;
+    the bare domain's listener no longer lists `kris`.
+  - Removed: `apps/kris` (Deployment, Service, the two ConfigMaps with the page and the stand-in pictures),
+    `ingress/kris-route.yaml` and the `kris` namespace.
+  - `scripts/deploy-mock.sh`: in a Git checkout it copies only what Git tracks plus new files Git doesn't ignore,
+    and lists the ignored ones it leaves out. `Kris/.gitignore` keeps Kristoffer's own photos out of `mock/img/`;
+    before this, running the script from a working copy that had them would have put them on the site.
+- **Checked:** `flux build kustomization --dry-run` passes for namespaces, infrastructure, ingress and apps. The
+  script's selection, with `--list`: a git-ignored `img/` photo is left out and named, a new untracked page goes, a
+  folder outside Git still works (every file but dot-files), and geneaducatie's list is unchanged.
+- **After the merge:** `curl -I https://kris.gemberkoekje.nl/` gives a 301 to `https://mock.gemberkoekje.nl/kris/`;
+  the same from `http://`, for `/img/stand-in-01.webp`, and from `https://gemberkoekje.nl/kris/`. The `kris`
+  namespace is gone, and geneaducatie's redirects still work.

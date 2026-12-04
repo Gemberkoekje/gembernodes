@@ -70,7 +70,6 @@ spec:
                   - frontpage
                   - hackerminigames
                   - klaverjas
-                  - kris
                   - ltr-hud
                   - mock
                   - plotboek-generator
@@ -274,6 +273,8 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: klaverjas
+    # The kris mock moved to mock.gemberkoekje.nl/kris/; this listener stays for the redirect
+    # (ingress/mock-route.yaml), which lives in namespace mock.
     - name: https-kris
       protocol: HTTPS
       port: 8443
@@ -287,7 +288,7 @@ spec:
           from: Selector
           selector:
             matchLabels:
-              kubernetes.io/metadata.name: kris
+              kubernetes.io/metadata.name: mock
     - name: https-ltr-hud
       protocol: HTTPS
       port: 8443

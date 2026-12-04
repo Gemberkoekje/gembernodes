@@ -81,6 +81,36 @@ spec:
               replacePrefixMatch: /geneaducatie
             statusCode: 301
 ---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mock-old-kris
+  namespace: mock
+spec:
+  parentRefs:
+    - name: public
+      namespace: traefik
+      sectionName: http
+    - name: public
+      namespace: traefik
+      sectionName: https-kris
+  hostnames:
+    - kris.gemberkoekje.nl
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: mock.gemberkoekje.nl
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /kris
+            statusCode: 301
+---
 # The old bare-domain paths: the same path on the new host.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -102,6 +132,9 @@ spec:
         - path:
             type: PathPrefix
             value: /geneaducatie
+        - path:
+            type: PathPrefix
+            value: /kris
       filters:
         - type: RequestRedirect
           requestRedirect:
