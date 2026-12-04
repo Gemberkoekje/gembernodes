@@ -34,4 +34,15 @@
 	handle {
 		import mock
 	}
+
+	# The preview's own "page not found" (Jekyll's 404.html), with status 404, the way GitHub Pages
+	# serves it on qowaiv.org. The mock is one page and keeps Caddy's empty 404.
+	handle_errors 404 {
+		@preview404 host qowaiv-preview.gemberkoekje.nl
+		handle @preview404 {
+			root * /srv/preview
+			rewrite * /404.html
+			file_server
+		}
+	}
 }
