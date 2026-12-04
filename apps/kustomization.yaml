@@ -24,7 +24,6 @@ resources:
   - datumprikker
   - frontpage
   - home-assistant
-  - ltr-hud
   - qowaiv-mock
   - klaverjas
   - mosquitto

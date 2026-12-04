@@ -17,7 +17,6 @@ resources:
   - healthcheck-route.yaml
   - klaverjas-route.yaml
   - kluskat-route.yaml
-  - ltr-hud-route.yaml
   - mock-route.yaml
   - plotboek-generator-route.yaml
   - qowaiv-mock-route.yaml

@@ -1,5 +1,5 @@
 # The design mocks on mock.gemberkoekje.nl, a folder per mock (mock.gemberkoekje.nl/geneaducatie/), served
-# by Caddy from an NFS volume (infrastructure/pvcs/mock.yaml); set up like apps/ltr-hud. Plan and decisions:
+# by Caddy from an NFS volume (infrastructure/pvcs/mock.yaml), as ltr-hud was before it moved here. Plan and decisions:
 # docs/mock-site-plan.md.
 #
 # The volume's content isn't in Git. scripts/deploy-mock.sh copies a mock's folder into the pod:

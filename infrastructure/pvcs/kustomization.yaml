@@ -9,7 +9,6 @@ resources:
 - print-manager-test.yaml
 - zeef.yaml
 - home-automation.yaml
-- ltr-hud.yaml
 - qowaiv-mock.yaml
 - mosquitto.yaml
 - mock.yaml

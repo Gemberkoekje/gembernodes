@@ -1,7 +1,7 @@
 # One site for the design mocks: mock.gemberkoekje.nl
 
-**Status: slices 1 to 3 built 2026-12-04.** The site (`apps/mock`, `scripts/deploy-mock.sh`) is live with
-geneaducatie and kris on it, and their old addresses redirect there. Slice 4 (ltr-hud) is next.
+**Status: slices 1 to 4 built 2026-12-04.** The site (`apps/mock`, `scripts/deploy-mock.sh`) is live with
+geneaducatie, kris and ltr-hud on it, and their old addresses redirect there. Slice 5 (qowaiv-mock) is next.
 
 Goal: every design mock at `https://mock.gemberkoekje.nl/<name>/`, served the way ltr-hud is (Caddy reading
 an NFS volume, files copied in, not in Git), so a new mock or an update needs no pull request. The old
