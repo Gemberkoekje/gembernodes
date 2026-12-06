@@ -4804,3 +4804,35 @@ To understand this, read the `handle_errors` block at the end of
   `https://mock.gemberkoekje.nl/ltr-hud/`; the same from `http://`, for a page deeper in, and from
   `https://gemberkoekje.nl/ltr-hud/`. The `ltr-hud` namespace and PVC are gone, and the kris and geneaducatie
   redirects still work.
+
+
+## 2026-12-06 — gemberfit: the backend of a personal fitness app, LAN only
+
+To understand this, read [apps/gemberfit/README.md](apps/gemberfit/README.md), then the gemberfit block in
+[infrastructure/lan-proxy/Caddyfile](infrastructure/lan-proxy/Caddyfile). The design and its decisions are in the
+projects repo, `GemberFit/PLAN.md` (this is its slice 1b).
+
+- **Why:** GemberFit's Android app uploads Health Connect data (heart rate, sleep, steps, workouts) every hour and
+  will get a daily session suggestion back. Health data, so LAN and Tailscale only (its D1), like Kasboek:
+  `https://gemberfit.lan.gemberkoekje.nl` through Caddy, and deliberately no Gateway listener or HTTPRoute.
+- **How:** modelled on Kasboek.
+  - Namespace `gemberfit` (pod security baseline), and one pod (`Recreate`) on the shared PostgreSQL with its own
+    database and role.
+  - A ClusterIP Service that only Caddy uses, and the 1Password item `gemberfit-secrets` (connection string and
+    the phone's device token).
+  - Every tailnet guest can reach `*.lan` names, so every `/api` call also needs the device token; only `/healthz`
+    is open.
+  - Not on Caddy's start page: it is an API for the phone, with nothing to see in a browser.
+  - The image comes from projects ("Build and Push GemberFit"); `ghcr-login` (mirrored by Reflector) pulls it.
+- **Backups:** nothing new: the nightly `pg_dumpall` covers the new database.
+- **Checked:**
+  - `flux build kustomization --dry-run` passes for namespaces, infrastructure and apps.
+  - `caddy adapt` with the proxy's own image (`caddy:2.11.9-alpine`) parses the Caddyfile, with the new name and
+    upstream in it.
+- **Before merging:** the user made the role and database and the 1Password item (2026-12-06, the projects repo's
+  `GemberFit/DEPLOY.md`). Pasting the psql lines as one block lost the line breaks, so `\password` swallowed the
+  rest and the database was only made on a second try: paste them one at a time.
+- **After the merge:**
+  - `kubectl -n gemberfit get pods` shows `Running, 1/1`.
+  - `curl https://gemberfit.lan.gemberkoekje.nl/healthz` answers `ok` at home and over Tailscale.
+  - `/api/status` gives a 401 without the token, and zero counts with it.

@@ -37,3 +37,4 @@ resources:
 - klaverjas-namespace.yaml
 - mosquitto-namespace.yaml
 - mock-namespace.yaml
+- gemberfit-namespace.yaml
