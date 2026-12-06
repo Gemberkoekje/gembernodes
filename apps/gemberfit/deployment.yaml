@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gemberfit
+  namespace: gemberfit
+spec:
+  replicas: 1
+  # One pod on purpose: one user, one phone, and the later model runs assume a single writer.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gemberfit
+  template:
+    metadata:
+      labels:
+        app: gemberfit
+    spec:
+      imagePullSecrets:
+        - name: ghcr-login
+      containers:
+        - name: gemberfit
+          # Built by Gemberkoekje/projects ("Build and Push GemberFit"), tagged by commit sha.
+          image: ghcr.io/gemberkoekje/gemberfit:7af5c0ed2744d022d58ed244f5393d0f3f0a4d7a
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ASPNETCORE_HTTP_PORTS
+              value: "8080"
+            - name: TZ
+              value: Europe/Amsterdam
+            - name: ConnectionStrings__Postgres
+              valueFrom:
+                secretKeyRef:
+                  name: gemberfit-secrets
+                  key: ConnectionStrings__Postgres
+            # The phone's bearer token for every /api call. The API refuses to start without one of
+            # at least 32 characters.
+            - name: Auth__DeviceToken
+              valueFrom:
+                secretKeyRef:
+                  name: gemberfit-secrets
+                  key: Auth__DeviceToken
+          # /healthz is anonymous and touches nothing. Marten creates its tables on first use, not at
+          # start, but the window is as generous as Kasboek's.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

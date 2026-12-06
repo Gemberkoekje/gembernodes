@@ -113,6 +113,13 @@ https://kasboek.lan.gemberkoekje.nl {
 	reverse_proxy kasboek.kasboek.svc.cluster.local:80
 }
 
+# GemberFit (apps/gemberfit): the phone's health data, so this is its only way in. Not on the start
+# page: it is an API for the phone, not a page. Every /api call needs the phone's device token too.
+https://gemberfit.lan.gemberkoekje.nl {
+	import lan_tls
+	reverse_proxy gemberfit.gemberfit.svc.cluster.local:80
+}
+
 # The print-manager TEST desk (apps/print-manager-test): its dashboard and the two fake printers'
 # web pages. None of them has a login of its own, as on 192.168.1.233 directly. The Vortex_* IPP
 # shares stay on http://192.168.1.233:631 (CUPS checks the Host header, and print clients want the
