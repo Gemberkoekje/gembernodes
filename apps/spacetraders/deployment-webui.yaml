@@ -17,7 +17,7 @@ spec:
         - name: ghcr-login
       containers:
         - name: spacetraders-webui
-          image: ghcr.io/gemberkoekje/spacetraders-webui:7a5cf1a7546232798f3fbd6fa5234ac3d28c26c5
+          image: ghcr.io/gemberkoekje/spacetraders-webui:92da8b736b45330d92f7ea66ab5fdc77a26a4d89
           imagePullPolicy: Always
           # nginx starts as root and hands its workers to the nginx user, which needs the default
           # capabilities, so they aren't dropped here.
