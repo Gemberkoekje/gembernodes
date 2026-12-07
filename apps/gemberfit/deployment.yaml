@@ -21,7 +21,7 @@ spec:
       containers:
         - name: gemberfit
           # Built by Gemberkoekje/projects ("Build and Push GemberFit"), tagged by commit sha.
-          image: ghcr.io/gemberkoekje/gemberfit:7af5c0ed2744d022d58ed244f5393d0f3f0a4d7a
+          image: ghcr.io/gemberkoekje/gemberfit:ffe855659b1fe25fc7261405d3e1f1dc636be542
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true
