@@ -26,9 +26,12 @@ kubectl -n beacon-test rollout restart deployment beacon-test
 - **No image:** Beacon has none. An init container on `node:24-alpine` downloads the source at the
   commit in `BEACON_COMMIT` (`deployment.yaml`), copies `config.js` over the repository's own and
   runs `npm ci`. To test a newer Beacon, change the commit.
+- **Runs an unmerged branch:** the commit is the head of
+  [eosfrontier/eos-beacon#38](https://github.com/eosfrontier/eos-beacon/pull/38), the server changes
+  for the phone app (logins checked on the server, alert expiry and priority on the server,
+  `/api/broadcasts`). Once it's merged, pin a master commit instead.
 - **Nothing is kept.** Every restart is a fresh Beacon: alert level green, no PA recordings.
-- **Not private.** Beacon checks logins only in the browser: its server accepts broadcasts, alert
-  levels and resets from anyone who connects. The address isn't advertised anywhere, and the worst
-  anyone can do is send test alerts or fill the 256 Mi volume, which restarts the pod fresh.
-- **Every start logs a stack trace** ("System failed to initialize", `ERR_INVALID_URL`). That is
-  Beacon's own bug (`index.js` runs browser code on the server) and harmless.
+- **Commands need the admin code.** With #38 the server only takes broadcasts, alert levels,
+  resets and PA recordings from a connection that logged in; the admin panel logs in again by itself
+  after a restart. Screens and the phone app only listen and need no login. PA recordings are capped
+  at 2 MiB each; the 256 Mi volume limit stays as a backstop (past it the pod restarts fresh).
