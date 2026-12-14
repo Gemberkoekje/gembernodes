@@ -5,6 +5,9 @@
 # config.js over the repository's own and installs the locked dependencies. To move to a newer
 # Beacon, change BEACON_COMMIT. Nothing is kept: every start is a fresh Beacon (alert level green,
 # no PA recordings).
+#
+# BEACON_COMMIT is the head of eosfrontier/eos-beacon#38 (branch feat/server-login-expiry-api, not
+# merged yet): the server-side changes for the phone app. Once #38 is merged, pin master instead.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -49,7 +52,7 @@ spec:
               npm ci --omit=dev --no-audit --no-fund --loglevel=error
           env:
             - name: BEACON_COMMIT
-              value: 4a63104828417babed7f16a7306cd840f717203d
+              value: c8d507d63891595368bc4162f3cb44b55c715fa9
             - name: HOME
               value: /tmp
             - name: npm_config_cache

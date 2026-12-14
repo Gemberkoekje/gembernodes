@@ -4901,3 +4901,17 @@ is `BEACON_PHONE_APP_PLAN.md` in the user's eosfrontier folder (not in Git).
     cp1252 decode error that has nothing to do with this change).
 - **After the merge:** create the 1Password item, then `kubectl -n beacon-test rollout restart deployment
   beacon-test`; the certificate for the new listener comes from cert-manager by itself.
+
+## 2026-12-14 — beacon-test runs eos-beacon#38 (the phone app's server changes)
+
+To understand this, read `apps/beacon-test/README.md`, then the PR: https://github.com/eosfrontier/eos-beacon/pull/38.
+
+- **What:** `BEACON_COMMIT` moves from master (`4a63104`) to `c8d507d`, the head of eos-beacon#38 (not merged yet), so
+  the phone app's server changes can be tried here before the event's Beacon gets them: commands need a login on the
+  server, the server ends timed alerts and applies the priority rule, and `/api/broadcasts` lists every alert with its
+  sound. The test `config.js` gains `controlRequiresLogin: true`, matching #38's own `config.js` (true is also the
+  default when it's missing).
+- **What changes here:** the start-up stack trace (`ERR_INVALID_URL`) is gone; the "Not private" caveat no longer
+  holds, so the README says so. The admin panel logs in again by itself after a restart (it keeps the code in a cookie).
+- **Follow-up:** once #38 is merged, pin a master commit instead of the branch head. If #38 gets more commits, bump
+  the pin to the new head.

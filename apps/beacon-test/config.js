@@ -15,6 +15,7 @@ SYSTEM_SETTINGS = {
   voiceEnabled: true,
   ICDateEnabled: true,
   yearOffset: 0,
+  controlRequiresLogin: true, /* from eos-beacon#38: commands only from a logged-in admin panel */
 }
 
 APPLICATION_DEFAULTS = {
