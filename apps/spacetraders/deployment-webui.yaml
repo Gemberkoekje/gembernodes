@@ -4,7 +4,8 @@ metadata:
   name: spacetraders-webui
   namespace: spacetraders
 spec:
-  replicas: 1
+  # Switched off with the bot on 2026-12-14 (deployment-api.yaml, README.md "Switched off").
+  replicas: 0
   selector:
     matchLabels:
       app: spacetraders-webui

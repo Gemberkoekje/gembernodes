@@ -190,6 +190,8 @@ data:
           # While it fires, a new kind of error sends no mail of its own; the Errors panel lists them.
           - uid: spacetraders-error-logs
             title: SpaceTraders logged errors
+            # Paused while the bot is switched off (apps/spacetraders/README.md, "Switched off").
+            isPaused: true
             condition: C
             data:
               - refId: A
@@ -605,6 +607,9 @@ data:
       # The SpaceTraders bot (Gemberkoekje/projects, SpaceTraders/PLAN.md slice 2.5). Its metrics
       # come from the pod's port 9090, its log lines from Loki. "Bot is down" was paused while the
       # bot was off the cluster; it came back with apps/spacetraders (slices 4.2 and 4.3).
+      # Since 2026-12-14 the bot is switched off again (0 replicas) and every SpaceTraders rule,
+      # here and in error-logs and spacetraders-logs, is paused: "Bot is down" counts no data as
+      # down. Unpause them all when it comes back (apps/spacetraders/README.md, "Switched off").
       - orgId: 1
         name: spacetraders
         folder: Alerts
@@ -612,6 +617,7 @@ data:
         rules:
           - uid: spacetraders-down
             title: SpaceTraders bot is down
+            isPaused: true
             condition: C
             data:
               - refId: A
@@ -647,6 +653,7 @@ data:
           # go unmailed with it; the dashboard's "Active anomalies" table still lists them.
           - uid: spacetraders-anomaly
             title: SpaceTraders anomaly active
+            isPaused: true
             condition: C
             data:
               - refId: A
@@ -687,6 +694,7 @@ data:
           # alone doesn't end it.
           - uid: spacetraders-ship-anomalies
             title: SpaceTraders ships with an anomaly
+            isPaused: true
             condition: C
             data:
               - refId: A
@@ -723,6 +731,7 @@ data:
           # (3 GB) the bot switches its automation off.
           - uid: spacetraders-db-soft-limit
             title: SpaceTraders database over its soft limit
+            isPaused: true
             condition: C
             data:
               - refId: A
@@ -762,6 +771,8 @@ data:
         rules:
           - uid: spacetraders-log-volume
             title: SpaceTraders log volume over budget
+            # Paused while the bot is switched off (apps/spacetraders/README.md, "Switched off").
+            isPaused: true
             condition: D
             data:
               - refId: A

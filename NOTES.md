@@ -4836,3 +4836,34 @@ projects repo, `GemberFit/PLAN.md` (this is its slice 1b).
   - `kubectl -n gemberfit get pods` shows `Running, 1/1`.
   - `curl https://gemberfit.lan.gemberkoekje.nl/healthz` answers `ok` at home and over Tailscale.
   - `/api/status` gives a 401 without the token, and zero counts with it.
+
+
+## 2026-12-14 — spacetraders: switched off
+
+To understand this, read the "Switched off" section of [apps/spacetraders/README.md](apps/spacetraders/README.md).
+
+- **Why:** the user is done with SpaceTraders for now ("hunting more numbers doesn't do anything for me") and may
+  come back if the game changes. So the bot is switched off, not removed: bringing it back is a small change.
+- **How:**
+  - `spacetraders-api` and `spacetraders-webui` at `replicas: 0`. The namespace, Secret, Services, LAN routes,
+    dashboards and the `spacetraders` database stay.
+  - All six SpaceTraders alert rules get `isPaused: true`: "SpaceTraders logged errors" (group `error-logs`), the
+    four in `spacetraders` and "SpaceTraders log volume over budget". "SpaceTraders bot is down" has
+    `noDataState: Alerting`, so without the pause it would fire about 10 minutes after the pod stops
+    (`max_over_time(up[10m])`) and re-mail every 12 hours. The others would only resolve; they are paused too, so
+    the alert list says what is meant.
+  - The shared rules need nothing: a deployment at 0 replicas is ready to Flux, and with no pods there is nothing
+    to crash-loop, sit Pending or run out of memory.
+- **The database:** about 45 MB (`spacetraders_db_size_bytes`): the server reset on 2026-12-13, and the bot deleted
+  the run before it. It stays, and the nightly `pg_dumpall` keeps dumping it. Dropping it is the user's call.
+- **Also fixed:** the README still named `ingress/spacetraders-ingress.yaml`; the file is
+  `ingress/spacetraders-route.yaml` since the move to the Gateway API.
+- **Checked:** `kubectl kustomize` builds `apps` and `infrastructure/monitoring`; in the result both deployments have
+  0 replicas, and the rendered alert provisioning parses with exactly these six rules paused. `scripts/validate.py`
+  needs kubeconform, which this PC lacks: CI runs it.
+- **After the merge:**
+  - `kubectl -n spacetraders get pods` shows none, and `kubectl -n spacetraders get deploy` shows `0/0` for both.
+  - Restart Grafana so it reads the paused rules (it reads provisioning only at startup):
+    `kubectl -n monitoring rollout restart deployment grafana`. Do it within about 10 minutes of Flux scaling the bot
+    down, or "SpaceTraders bot is down" mails once first.
+  - In Grafana, Alerting, Alert rules: the six SpaceTraders rules show as paused.

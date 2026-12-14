@@ -4,7 +4,9 @@ metadata:
   name: spacetraders-api
   namespace: spacetraders
 spec:
-  replicas: 1
+  # Switched off on 2026-12-14: the user is done with SpaceTraders for now. 1 brings it back (see
+  # README.md, "Switched off"), together with the webui and the paused alert rules.
+  replicas: 0
   # Never two pods at once: the SpaceTraders rate limit is per account, and startup sync and
   # recovery call the API before the leader lease decides which pod runs the tick. Recreate stops
   # the old pod before it starts the new one.

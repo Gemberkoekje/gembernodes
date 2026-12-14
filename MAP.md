@@ -126,7 +126,7 @@ every node.
 | plotboek-generator | `apps/plotboek-generator` | `plotboek.gemberkoekje.nl` | PostgreSQL. A CronJob resets the demo at 04:00 (Amsterdam) |
 | print-manager-test | `apps/print-manager-test` | 192.168.1.233 | NFS volume |
 | qowaiv-mock | `apps/qowaiv-mock` | `qowaiv-mock.gemberkoekje.nl`, `gemberkoekje.nl/qowaiv-mock`; `qowaiv-preview.gemberkoekje.nl` (no bare-domain path: Jekyll links from the site root) | NFS volume: the new qowaiv.org (Qowaiv/Qowaiv#766), served by Caddy, which picks the site by hostname: the design mock (`/srv/mock`) and a test build of the real site (`/srv/preview`, with its own `404.html` for unknown pages, as on GitHub Pages). Both copied in with `kubectl cp` (not in Git) |
-| spacetraders (API and web UI) | `apps/spacetraders` | LAN only (above) | PostgreSQL. Grafana reads its API (`infrastructure/monitoring`) |
+| spacetraders (API and web UI) | `apps/spacetraders` | LAN only (above) | **Switched off**: both deployments at 0 replicas, its alert rules paused; how to bring it back in its [README](apps/spacetraders/README.md). PostgreSQL (the database stays). Grafana reads its API (`infrastructure/monitoring`) |
 | vortexplotboek | `ingress/vortexplotboek-route.yaml` → `vortexplotboek` | `vortexplotboek.gemberkoekje.nl`, `gemberkoekje.nl/vortexplotboek` | Redirects only, to `plotboek.the-vortex.nl` (the app runs on the-vortex cluster): no Service or pods, the Gateway answers them itself. The old app manifests are in `archive/vortexplotboek/` |
 | **Zeef** (media stack) | `apps/zeef` ([README](apps/zeef/README.md)) | `<app>.lan.gemberkoekje.nl`, 192.168.1.234:`<port>` | PostgreSQL, the Multimedia share, `local-path`, the `zeef-stack` 1Password item |
 
