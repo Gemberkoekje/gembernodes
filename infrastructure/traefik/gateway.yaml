@@ -88,6 +88,20 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: adventureengine
+    - name: https-beacon-test
+      protocol: HTTPS
+      port: 8443
+      hostname: beacon-test.gemberkoekje.nl
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: beacon-test-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: beacon-test
     - name: https-bygalacticaccord
       protocol: HTTPS
       port: 8443

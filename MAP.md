@@ -103,6 +103,7 @@ every node.
 |---|---|---|---|
 | adventureengine | `apps/adventureengine` | `adventureengine.gemberkoekje.nl` | PostgreSQL, NFS volume (data protection keys) |
 | armabotcs | `apps/armabotcs` | Discord bot, no web | PostgreSQL |
+| beacon-test ([README](apps/beacon-test/README.md)) | `apps/beacon-test` | `beacon-test.gemberkoekje.nl` | Nothing: a test copy of Eos Frontier's Beacon for the Beacon phone app. No image: an init container downloads the source at a pinned commit from GitHub and runs `npm ci` into an `emptyDir`, so every start is fresh. Its admin login comes from the 1Password item `beacon-test-secrets` |
 | bot-on-the-clocktower | `apps/bot-on-the-clocktower` | Bot, no web | PostgreSQL |
 | bygalacticaccord | `apps/bygalacticaccord` | `bygalacticaccord.gemberkoekje.nl` | |
 | charactercreator | `apps/charactercreator` | `charactercreator.gemberkoekje.nl` | PostgreSQL |

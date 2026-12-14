@@ -4867,3 +4867,37 @@ To understand this, read the "Switched off" section of [apps/spacetraders/README
     `kubectl -n monitoring rollout restart deployment grafana`. Do it within about 10 minutes of Flux scaling the bot
     down, or "SpaceTraders bot is down" mails once first.
   - In Grafana, Alerting, Alert rules: the six SpaceTraders rules show as paused.
+
+## 2026-12-14 — beacon-test: a test copy of Eos Frontier's Beacon, for the Beacon phone app
+
+To understand this, read `apps/beacon-test/README.md`, then `apps/beacon-test/deployment.yaml`. The phone app's plan
+is `BEACON_PHONE_APP_PLAN.md` in the user's eosfrontier folder (not in Git).
+
+- **Why:** the user is building an Android app that shows Beacon alerts on the lock screen and the band, and wants to
+  send real alerts from Beacon's admin panel while testing, without the real Beacon (its alerts show on every
+  screen at the event).
+- **What:** `https://beacon-test.gemberkoekje.nl`, routes copied from kluskat. No path on the bare domain: Beacon's
+  pages use absolute paths (`/socket.io`, `/sounds`, `/broadcasts`), which a prefix would break.
+- **No image:** eos-beacon has no Dockerfile or CI, and the gh token here can't push packages. So an init container
+  on `node:24-alpine` downloads the source at a pinned commit (`BEACON_COMMIT`) from codeload.github.com, copies the
+  test `config.js` over the repository's own and runs `npm ci --omit=dev` into an `emptyDir`. A start takes a few
+  seconds more and needs GitHub and npm; nothing is kept between starts, which suits a test instance.
+- **Admin login:** the test `config.js` has one account, rank 4, with the code from the 1Password item
+  `beacon-test-secrets` (field `BEACON_ADMIN_CODE`), so none of the real event's codes (committed in eos-beacon's own
+  `config.js`) work here. The env var is `optional`, so the pod runs before the item exists; nobody can log in until
+  then, and the log says so. The code is read at start: `rollout restart` after changing the item.
+- **Not private, on purpose:** Beacon checks logins only in the browser; its socket server takes `broadcastSend`,
+  `updateSecurity`, `forceReset` and PA uploads from anyone (the phone app's plan has the fix for the real Beacon).
+  Here that means at worst stray test alerts. PA uploads have no size cap, so the `emptyDir` has a 256 Mi
+  `sizeLimit`: past it the pod is evicted and starts fresh instead of filling the node's disk.
+- **Gotcha:** every start logs a stack trace ("System failed to initialize", `ERR_INVALID_URL`): eos-beacon's
+  `index.js` runs browser code (`fetch('/get-video-broadcasts')`, `window`) on the server. Harmless. The namespace
+  isn't in the "logged errors" alert's list, so it doesn't mail.
+- **Checked before the merge:**
+  - The exact init and start commands in Docker on this PC with the test `config.js`: the admin page loads, the
+    admin code logs in with rank 4, a wrong code is refused.
+  - A throwaway pod in `default` reached codeload.github.com and registry.npmjs.org from the cluster.
+  - `scripts/validate.py` passes (with `PYTHONUTF8=1` on Windows: without it, rendering the MetalLB chart fails on a
+    cp1252 decode error that has nothing to do with this change).
+- **After the merge:** create the 1Password item, then `kubectl -n beacon-test rollout restart deployment
+  beacon-test`; the certificate for the new listener comes from cert-manager by itself.

@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - armabotcs
   - adventureengine
+  - beacon-test
   - hackerminigames
   - bot-on-the-clocktower
   - ebi-cs-api
