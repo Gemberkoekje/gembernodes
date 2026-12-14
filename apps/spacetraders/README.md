@@ -4,6 +4,11 @@ The SpaceTraders bot and its dashboard, from `SpaceTraders/` in Gemberkoekje/pro
 `SpaceTraders/PLAN.md` there: these manifests are its slice 4.2, bringing the bot back after it was
 taken off in May 2026 for filling the shared PostgreSQL.
 
+**Switched off since 2026-12-14.** The user is done with SpaceTraders for now, and may come back if
+the game changes. Both deployments are at 0 replicas and every SpaceTraders alert rule is paused;
+everything else stays: the namespace, the Secret, the routes, the dashboards and the `spacetraders`
+database. See "Switched off" below to bring it back.
+
 | File | What it is |
 |---|---|
 | `deployment-api.yaml` | The bot and its internal API. One pod, never two (`Recreate`). Prometheus scrapes its metrics on port 9090, which the Service doesn't route. |
@@ -11,7 +16,7 @@ taken off in May 2026 for filling the shared PostgreSQL.
 | `service-api.yaml`, `service-webui.yaml` | Port 80 of each. |
 | `api.env` | The API's environment: Production, its ports, Serilog levels. Flux rolls the pod when it changes. |
 | `spacetraders-secrets.yaml` | The 1Password item; `secret.yaml.template` lists its fields. |
-| `../../ingress/spacetraders-ingress.yaml` | LAN only: http://192.168.1.231/spacetraders/dashboard/ and `/spacetraders/api`. |
+| `../../ingress/spacetraders-route.yaml` | LAN only: http://192.168.1.231/spacetraders/dashboard/ and `/spacetraders/api`. |
 | `../../namespaces/spacetraders-namespace.yaml` | The namespace. |
 
 Grafana's "SpaceTraders" dashboard and the alert groups `spacetraders` and `spacetraders-logs`
@@ -132,3 +137,28 @@ What to watch in the first hours and days is slice 4.3 of the plan.
 CI builds `ghcr.io/gemberkoekje/spacetraders-api` and `-webui` on every push to `main` of
 Gemberkoekje/projects that touches `SpaceTraders/`, tagged with the commit SHA. To deploy one,
 change both image tags to that SHA.
+
+## Switched off
+
+Since 2026-12-14 both deployments are at `replicas: 0`, and the six SpaceTraders alert rules in
+`infrastructure/monitoring/grafana-alerting-provisioning.yaml` have `isPaused: true` ("SpaceTraders
+logged errors" in the `error-logs` group, the four in `spacetraders`, and the one in
+`spacetraders-logs`). "SpaceTraders bot is down" counts no data as down, so it would mail every day
+without the pause. Grafana reads the rules only at startup: restart it after this change lands.
+
+Kept as they were: the namespace, the 1Password item and its Secret, the LAN routes (they answer
+503 with no pods), the four Grafana dashboards (they show the last run, until Prometheus and Loki
+age it out after 31 days; the snapshots dashboard's panels fail without the API), and the
+`spacetraders` database with the agent's last run. The server reset on 2026-12-13 and the bot
+deleted the run before it, so it holds about 45 MB, one day of play. The nightly backup keeps
+dumping it. Dropping it is a separate decision: the bot starts again from an
+empty database just as well.
+
+To bring it back:
+
+1. Bump both image tags to the latest `main` of Gemberkoekje/projects that touches `SpaceTraders/`,
+   if the game's API changed. The bot registers a fresh agent after the server's weekly reset.
+2. Set `replicas: 1` in both deployments and drop the switched-off comments.
+3. Remove the six `isPaused: true` lines and the comments that go with them.
+4. After the merge, follow "Deploying" from step 1 on: wait for `up{namespace="spacetraders"}`
+   before restarting Grafana.
