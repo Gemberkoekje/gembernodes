@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
 - adventureengine-namespace.yaml
 - armabotcs-namespace.yaml
+- beacon-test-namespace.yaml
 - bot-on-the-clocktower-namespace.yaml
 - default-namespace.yaml
 - metallb-namespace.yaml

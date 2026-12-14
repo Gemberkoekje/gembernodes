@@ -1,0 +1,129 @@
+# A test copy of Eos Frontier's Beacon (github.com/eosfrontier/eos-beacon), for the Beacon phone
+# app's development: admin panel, screens and alerts without touching the real one. See README.md.
+#
+# Beacon has no image, so the init container downloads the source at BEACON_COMMIT, puts the test
+# config.js over the repository's own and installs the locked dependencies. To move to a newer
+# Beacon, change BEACON_COMMIT. Nothing is kept: every start is a fresh Beacon (alert level green,
+# no PA recordings).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beacon-test
+  namespace: beacon-test
+spec:
+  replicas: 1
+  # One pod on purpose: Beacon keeps its state (alert level, last broadcast) in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: beacon-test
+  template:
+    metadata:
+      labels:
+        app: beacon-test
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-beacon
+          image: node:24-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              wget -qO- "https://codeload.github.com/eosfrontier/eos-beacon/tar.gz/$BEACON_COMMIT" \
+                | tar xz --strip-components=1 -C /app
+              cp /config/config.js /app/config.js
+              cd /app
+              npm ci --omit=dev --no-audit --no-fund --loglevel=error
+          env:
+            - name: BEACON_COMMIT
+              value: 4a63104828417babed7f16a7306cd840f717203d
+            - name: HOME
+              value: /tmp
+            - name: npm_config_cache
+              value: /tmp/.npm
+          volumeMounts:
+            - name: app
+              mountPath: /app
+            - name: config
+              mountPath: /config
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      containers:
+        - name: beacon
+          image: node:24-alpine
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          command: ["node", "index.js"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 5001
+          env:
+            - name: PORT
+              value: "5001"
+            # Optional, so the pod still starts before the 1Password item exists: nobody can log
+            # in until then (config.js says so in the log). Read at start: restart after a change.
+            - name: BEACON_ADMIN_CODE
+              valueFrom:
+                secretKeyRef:
+                  name: beacon-test-secrets
+                  key: BEACON_ADMIN_CODE
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+          volumeMounts:
+            - name: app
+              mountPath: /app
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        # The source, node_modules (about 25 MB) and PA recordings. Beacon doesn't cap uploads, and
+        # anyone can send them (it has no server-side auth): past the limit the pod is evicted and
+        # starts fresh, instead of filling the node's disk.
+        - name: app
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: config
+          configMap:
+            name: beacon-test-config
