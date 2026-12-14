@@ -4906,7 +4906,7 @@ is `BEACON_PHONE_APP_PLAN.md` in the user's eosfrontier folder (not in Git).
 
 To understand this, read `apps/beacon-test/README.md`, then the PR: https://github.com/eosfrontier/eos-beacon/pull/38.
 
-- **What:** `BEACON_COMMIT` moves from master (`4a63104`) to `c8d507d`, the head of eos-beacon#38 (not merged yet), so
+- **What:** `BEACON_COMMIT` moves from master (`4a63104`) to `56a28a7`, the head of eos-beacon#38 (not merged yet), so
   the phone app's server changes can be tried here before the event's Beacon gets them: commands need a login on the
   server, the server ends timed alerts and applies the priority rule, and `/api/broadcasts` lists every alert with its
   sound. The test `config.js` gains `controlRequiresLogin: true`, matching #38's own `config.js` (true is also the
