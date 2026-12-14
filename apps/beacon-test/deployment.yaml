@@ -52,7 +52,7 @@ spec:
               npm ci --omit=dev --no-audit --no-fund --loglevel=error
           env:
             - name: BEACON_COMMIT
-              value: c8d507d63891595368bc4162f3cb44b55c715fa9
+              value: 56a28a7cc5048cba52ed68ccee5ca4e9ae0b8cb4
             - name: HOME
               value: /tmp
             - name: npm_config_cache
