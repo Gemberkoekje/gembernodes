@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: dockhand
-          image: fnsys/dockhand:v1.0.59
+          image: fnsys/dockhand:v1.0.60
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
