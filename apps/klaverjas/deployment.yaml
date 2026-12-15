@@ -35,7 +35,7 @@ spec:
       containers:
         - name: klaverjas
           # A sha "Build and Push Klaverjas" has pushed from projects main (README, Deploying).
-          image: ghcr.io/gemberkoekje/klaverjas:2883bd6bfe50788b93a983d154384a4e1a0bf305
+          image: ghcr.io/gemberkoekje/klaverjas:983ad3df10545051cea7a7d7b0c073abd1190a59
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true
