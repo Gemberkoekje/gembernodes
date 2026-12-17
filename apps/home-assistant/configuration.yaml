@@ -18,9 +18,29 @@ recorder:
   purge_keep_days: 14
   # Grafana's heartbeat (below) changes every 5 or 6 minutes and would fill the logbook. Its state
   # survives a restart without the recorder; binary_sensor.grafana_alerting keeps the history.
+  # The cluster's power, as its Shelly plug measures it, changes every 1 to 3 seconds: some 43,000
+  # rows a day, more than twice everything else together. Its one-minute average (sensor: below)
+  # keeps the history and the long-term statistics instead. Energy (kWh) is still recorded as is.
   exclude:
     entities:
       - sensor.grafana_heartbeat
+      - sensor.woonkamer_gembernodesplug_gembernodes_vermogen
+
+# The cluster's power averaged over each minute, at most one value a minute: the recorded stand-in
+# for the plug's own power sensor (recorder: above). The time-weighted average comes first, so the
+# throttle passes on the average of the minute before rather than a single reading. Unit, device
+# and state class come from the plug's sensor, so the long-term statistics keep working.
+sensor:
+  - platform: filter
+    name: GemberNodes vermogen (minuutgemiddelde)
+    unique_id: gembernodes_vermogen_minuutgemiddelde
+    entity_id: sensor.woonkamer_gembernodesplug_gembernodes_vermogen
+    filters:
+      - filter: time_simple_moving_average
+        window_size: "00:01:00"
+        precision: 1
+      - filter: time_throttle
+        window_size: "00:01:00"
 
 # Every entity's current state for Prometheus, at /api/prometheus. Only with a token: Prometheus
 # scrapes it with one of a Home Assistant user of its own (README.md, "Monitoring"). A wrong token

@@ -25,6 +25,7 @@ Daalderop boiler. The phases, decisions and open steps are in
 | Our own Tuya Local device definitions | [tuya-local/](tuya-local/) in Git, copied into Tuya Local on every start (below) |
 | MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
 | The airco and its Woonkamer thermostat | Set up in the UI: Gree Climate, Versatile Thermostat (Marketplace), the `Buitentemperatuur` template helper and the `Airco overdag` schedule. [Below](#the-airco-and-the-woonkamer-thermostat) |
+| The Shelly plugs (power and energy) | Set up in the UI (Shelly integration); the cluster plug's one-minute power average is in [configuration.yaml](configuration.yaml). [Below](#the-shelly-plugs) |
 
 ## Before the first deploy
 
@@ -320,6 +321,32 @@ Gotchas:
   often, and the regulation slows down with it.
 - **Versatile Thermostat 11.0.0** (a pre-release on 2026-12-02) moves its configuration to a
   separate dashboard. Read its release notes before updating from 10.6.6.
+
+## The Shelly plugs
+
+Shelly Plug M Gen3s (a pack of four, the first two added 2026-12-17), on Home Assistant's Shelly
+integration: local over the LAN, not over Matter. Each has a fixed address, set on the plug itself.
+
+| Plug | Address | Powers |
+|---|---|---|
+| AircoPlug | 192.168.1.81 | The living-room airco. Only measures: Woonkamer ([above](#the-airco-and-the-woonkamer-thermostat)) controls the airco, so the switch stays on |
+| GemberNodesPlug | 192.168.1.82 | **The whole cluster, Home Assistant included** |
+
+- **Never switch GemberNodesPlug off.** Home Assistant runs on what it powers, so it can switch it
+  off but never back on; only the button on the plug can. Keep its switch
+  (`switch.woonkamer_gembernodesplug_gembernodes`) disabled in the UI (Settings → Entities), which
+  keeps it out of dashboards, automations, scenes and "everything off in the living room"; power
+  and energy keep working. On the plug's own page: Power on default **On** (so the cluster comes
+  back after a power cut), no auto-off, Shelly Cloud off.
+- **Its power is recorded as a one-minute average.** The cluster's load never stands still, so the
+  plug reports a new power every 1 to 3 seconds: some 43,000 rows a day, more than twice the rest
+  of Home Assistant together. The recorder skips the plug's power sensor, and
+  `sensor.gembernodes_vermogen_minuutgemiddelde` (a filter sensor in
+  [configuration.yaml](configuration.yaml): a time-weighted average, then at most one value a
+  minute) is recorded instead, with long-term statistics. The energy (kWh) and the Energy
+  dashboard are untouched, and Prometheus still gets the live power. Should another plug turn out
+  as chatty (the airco's while it runs), give it the same pair: an `exclude` entry and a filter
+  sensor.
 
 ## Restoring onto a fresh volume
 
