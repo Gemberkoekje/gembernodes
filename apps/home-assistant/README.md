@@ -26,6 +26,7 @@ Daalderop boiler. The phases, decisions and open steps are in
 | MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
 | The airco and its Woonkamer thermostat | Set up in the UI: Gree Climate, Versatile Thermostat (Marketplace), the `Buitentemperatuur` template helper and the `Airco overdag` schedule. [Below](#the-airco-and-the-woonkamer-thermostat) |
 | The Shelly plugs (power and energy) | Set up in the UI (Shelly integration); the cluster plug's one-minute power average is in [configuration.yaml](configuration.yaml). [Below](#the-shelly-plugs) |
+| The Calex PTZ camera | Its video and settings through Home Assistant's own Tuya integration (cloud, set up in the UI with the Calex app's QR code); its pan/tilt through Tuya Local and [our definition](#our-own-tuya-local-device-definitions). The camera has no local video. The Tuya integration also brings cloud copies of the lamps and the dishwasher: keep those disabled, since Tuya Local runs them |
 
 ## Before the first deploy
 
@@ -225,6 +226,7 @@ For a device it doesn't know, we keep our own in [tuya-local/](tuya-local/):
 | File | Device |
 |---|---|
 | [joula_diamond_dishwasher.yaml](tuya-local/joula_diamond_dishwasher.yaml) | Joula "Diamond" mini dishwasher, 192.168.1.60 (mapped 2026-11-15; NOTES.md) |
+| [calex_ptz_camera.yaml](tuya-local/calex_ptz_camera.yaml) | Calex PTZ camera, 192.168.1.155: only its pan/tilt buttons (2026-12-21; the file says why) |
 
 A Tuya Local update from the Marketplace replaces that folder wholesale, so the `prepare-config`
 init container copies these files back in on every start. Updates need a restart anyway, so the

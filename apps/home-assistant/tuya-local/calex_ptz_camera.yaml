@@ -1,0 +1,110 @@
+# Tuya Local device definition for the pan/tilt buttons of the Calex PTZ camera.
+# Not in Tuya Local itself. The camera answers locally but reports no state, so Tuya Local can't
+# match it by its values; it matches by product id instead. The rest of the camera (video, the
+# motion and recording switches, the picture settings) comes from Home Assistant's own Tuya
+# integration through the cloud, which knows the camera's codes but not their numbers. 119 and 116
+# are the numbers Tuya's cameras use for ptz_control and ptz_stop (the same in every pan/tilt
+# camera Tuya Local knows), and 0 to 7 run clockwise from up, as ptz_control's 8 values do.
+# A direction may keep turning until Stop: try it before relying on it in a script.
+
+name: PTZ camera
+products:
+  - id: 55agnod5lk7bhgq3
+    manufacturer: Calex
+    model: PTZ Camera
+entities:
+  - entity: button
+    name: Pan up
+    icon: "mdi:pan-up"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "0"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan up-right
+    icon: "mdi:pan-top-right"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "1"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan right
+    icon: "mdi:pan-right"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "2"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan down-right
+    icon: "mdi:pan-bottom-right"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "3"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan down
+    icon: "mdi:pan-down"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "4"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan down-left
+    icon: "mdi:pan-bottom-left"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "5"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan left
+    icon: "mdi:pan-left"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "6"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan up-left
+    icon: "mdi:pan-top-left"
+    dps:
+      - id: 119
+        type: string
+        name: button
+        mapping:
+          - dps_val: "7"
+            value: true
+          - value: false
+  - entity: button
+    name: Pan stop
+    icon: "mdi:stop"
+    dps:
+      - id: 116
+        type: boolean
+        name: button

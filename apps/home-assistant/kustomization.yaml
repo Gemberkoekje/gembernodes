@@ -21,3 +21,4 @@ configMapGenerator:
   - name: homeassistant-tuya-local-devices
     files:
       - tuya-local/joula_diamond_dishwasher.yaml
+      - tuya-local/calex_ptz_camera.yaml
