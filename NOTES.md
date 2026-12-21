@@ -4915,3 +4915,147 @@ To understand this, read `apps/beacon-test/README.md`, then the PR: https://gith
   holds, so the README says so. The admin panel logs in again by itself after a restart (it keeps the code in a cookie).
 - **Follow-up:** once #38 is merged, pin a master commit instead of the branch head. If #38 gets more commits, bump
   the pin to the new head.
+
+## 2026-12-20 — zeef: ClamAV, the virus scanner for the Zeef app's software path
+
+To understand this, read `apps/zeef/clamav.yaml`, then projects `Zeef/DESIGN.md` §4.4 and §6.6, and
+the phase 2 entry in projects `Zeef/NOTES.md` (branch `claude/zeef-phase2`), which has the app side.
+
+- **What:** a clamd Deployment and a ClusterIP Service `clamav:3310` in namespace `zeef`. No UI, no
+  address on `.234`, no volume, no secret. The Zeef app (phase 2; its deployment is the next entry) streams
+  every file of a finished software or game download to it with `INSTREAM`; nothing is released into
+  `Software/` or `Games/` without a clean scan. Later the import verifier uses it for what Sonarr and
+  Radarr import.
+- **README fixed:** it said the Zeef app "follows in phase 1" and listed `:80` as "(Zeef, phase 1)".
+  Phase 1 was Seerr; the Zeef app is phase 2.
+- **MAP.md:** ClamAV added to "Inside Zeef".
+
+### Decisions
+
+- **`clamav/clamav:1.5.5`, not the `_base` image.** The signature databases are baked in, so a pod
+  starts from the image in about a minute, with no 300 MB download and no volume to keep them on.
+  freshclam runs in the same container and checks 4 times a day (`FRESHCLAM_CHECKS`). The official
+  mirrors rate-limit, so not more often. A restart falls back to the image's databases and catches
+  up at the next check.
+- **`ConcurrentDatabaseReload no`.** Otherwise clamd loads a second copy of the databases next to the
+  first during a reload, about double the memory. With `no` it pauses scanning for the few seconds of
+  a reload; Zeef's worker simply tries again at its next tick.
+- **Limits:** `StreamMaxLength 1000M`, `MaxFileSize 1000M`, `MaxScanSize 2000M`, plus
+  `AlertExceedsMax yes` and `AlertEncrypted yes`. With those two alerts on, clamd says so when it
+  could not look inside a file (`Heuristics.Limits.Exceeded.*`, `Heuristics.Encrypted.*`) instead of
+  answering "OK". Zeef reads those as "unscannable", not as a virus: such a release goes to
+  quarantine, where it can be released by hand. A real hit can never be released.
+- **Resources:** requests 100m / 1200Mi, limits 1 CPU / 2Gi, as planned in DESIGN.md §6.6. Measured:
+  about 1.02 GiB once the databases are loaded.
+- **Probes:** startup is a TCP check for up to 10 minutes (loading takes about a minute); liveness is
+  a TCP check, so a slow scan never restarts the pod; readiness is the image's own `clamdcheck.sh`
+  (PING/PONG).
+
+### Gotchas
+
+- **clamd drops the connection on a stream longer than `StreamMaxLength`**, mid-upload and without an
+  answer (the client saw WinError 10053). So Zeef doesn't send a file over its `ClamAv:MaxStreamBytes`
+  (1000 MiB, the same number) and marks it unscannable itself. A file over `MaxFileSize`, or an
+  archive over `MaxScanSize`, does get an answer: `Heuristics.Limits.Exceeded.* FOUND`.
+- **A large disc image always lands in quarantine.** An ISO over 1000 MiB can't be scanned, and a
+  disc image is not inert data, so Zeef's policy quarantines it as releasable. Expected for Linux
+  DVDs and most games; "Toch vrijgeven" is the way out.
+- **The image writes its configuration from environment variables** (`CLAMD_CONF_<Key>`,
+  `FRESHCLAM_CONF_<Key>`) into `/etc/clamav/*.conf` at start. A typo in a key name gives no error:
+  check the file inside the pod after changing one.
+
+### Checked before the merge
+
+In Docker on this PC, with the same image and environment:
+
+- clamd started from the baked-in databases in about a minute; the generated `clamd.conf` had every
+  setting above. Memory about 1.02 GiB.
+- Over `INSTREAM`: EICAR → `stream: Eicar-Test-Signature FOUND`; clean data → `stream: OK`; EICAR
+  inside a zip → `FOUND`.
+- A second container with tiny limits: over `MaxFileSize` → `Heuristics.Limits.Exceeded.MaxFileSize
+  FOUND`; over `StreamMaxLength` → the connection dropped; a zip over `MaxScanSize` →
+  `Heuristics.Limits.Exceeded.MaxScanSize FOUND`; an encrypted zip → `Heuristics.Encrypted.Zip FOUND`.
+- The Zeef app's own `ClamAvMalwareScanner` against the first container: EICAR and EICAR-in-zip
+  infected, 3 MB of zeros clean.
+
+### After the merge
+
+Nothing to prepare. Flux starts it; `kubectl -n zeef get pods -l app=clamav` should be `1/1 Running`
+after a minute or two, and `kubectl -n zeef logs deploy/clamav` shows the databases loading and
+freshclam's checks.
+
+## 2026-12-21 — zeef: the Zeef app, for software and games
+
+To understand this, read `apps/zeef/zeef.yaml`, then projects `Zeef/DEPLOY.md` part E (the steps
+before and after the merge) and the phase 2 entry in projects `Zeef/NOTES.md` (branch
+`claude/zeef-phase2`), which has the app itself.
+
+- **What:** the Zeef app's Deployment and Service in namespace `zeef`: search through Prowlarr,
+  download through qBittorrent, a mandatory ClamAV scan (previous entry), then a hardlink into
+  `Software/` or `Games/` on the Multimedia share. One pod, `Recreate`: its download worker runs
+  inside it. On `192.168.1.234:80` and `https://zeef.lan.gemberkoekje.nl` (Caddy block and start-page
+  link in `infrastructure/lan-proxy`). LAN and Tailscale only; nothing in `ingress/`.
+- **Its database is declared in Git, as Grafana's:** the role `zeef` in the Cluster's
+  `managed.roles` (`configuration/postgresql-cluster.yaml`, 20 connections) and the `Database`
+  `configuration/zeef-database.yaml`. The password is the 1Password item `zeef-postgres` (`username`,
+  `password`), read into `postgresql` for CloudNativePG and into `zeef` for the app.
+- **Its other secrets come from `zeef-stack`:** a new field `ZEEF__AUTH__PASSWORD` (the one sign-in
+  password), plus `PROWLARR__AUTH__APIKEY` and `QBITTORRENT__PASSWORD`, which were already there.
+- **MAP.md:** the Zeef row (its LAN name, the `zeef-postgres` item, the image's source), "Inside Zeef"
+  and the PostgreSQL row (the second role and database declared in Git).
+- **Not ready to merge:** the image line says `SET-TO-THE-PROJECTS-MAIN-COMMIT`. The image exists only
+  once the projects branch is merged and its CI has pushed `ghcr.io/gemberkoekje/zeef:<commit>`; put
+  that commit there. Until then `check_images.py` fails this PR, as it should.
+
+### Decisions
+
+- **Runs as `1000:100`, without `fsGroup`, on the whole `multimedia` claim at `/data`:** the stack's
+  PUID/PGID, so it can hardlink and move qBittorrent's files (umask 002), and the README's rule for
+  every pod that mounts `/data`. Staging (`@Downloads/complete/<category>`), quarantine
+  (`@Downloads/quarantine`) and the library folders must be on one filesystem for the hardlinks, so
+  no subPath mounts.
+- **No volume of its own.** Marten keeps everything in PostgreSQL, the data-protection key ring
+  included, so an image bump doesn't sign a device out of its year-long cookie.
+- **The connection string is put together in the manifest**, with `$(ZEEF_POSTGRES_PASSWORD)` from
+  the `zeef-postgres` Secret (as Home Assistant's webhook id), so the password lives in one 1Password
+  item. Hex only for that reason. `SSL Mode=Require` (encrypted, certificate not checked, as
+  Grafana's: CloudNativePG signs with its own CA) and `Maximum Pool Size=10`, under the role's 20.
+- **`postgres-rw.postgresql.svc.cluster.local`, not `postgresql.flux-system`:** the real Service, as
+  Grafana uses. The ExternalName is a leftover the CNPG plan wants gone.
+- **The init container logs in** (psql, as Grafana's), not only `pg_isready`: the app updates its
+  schema at start, and would crash-loop until the role and the database exist. On the first rollout
+  Flux may apply this before `configuration/`.
+- **Probes on `/healthz`**, which is anonymous and touches nothing: a PostgreSQL, Prowlarr or
+  qBittorrent outage never restarts the pod. Up to 5 minutes to start (the schema update).
+- **qBittorrent's user is `admin`**, set in the manifest: DEPLOY.md B3 only changed its password.
+- **Resources:** requests 25m / 160Mi, limits 1 CPU / 512Mi. In a container on this PC it used about
+  60 MiB after a start and a round of the pages. Not measured during a scan, which streams each file
+  to ClamAV instead of holding it; check `kubectl top` after the first downloads.
+
+### Gotchas
+
+- **A wrong `QBITTORRENT__PASSWORD` gets the pod banned.** By default qBittorrent bans an address
+  for an hour after 5 failed logins, and the worker tries again at every tick while a download is
+  under way. Fix the field first, then wait out the hour.
+- **Without `ClamAv__Host` nothing is ever promoted** (the scan is the gate); finished downloads wait
+  in "Virusscan". The manifest sets it; the app logs a warning at start when it's missing.
+
+### Checked before the merge
+
+- `scripts/validate.py`: every Flux Kustomization builds and passes the schemas.
+- The app's image, built locally from the same publish step as CI, run in Docker as the manifest
+  runs it: `--user 1000:100`, all capabilities dropped, the manifest's environment (the connection
+  string as Kubernetes expands it, `SSL Mode=Require`), `/data` writable by 1000:100. Against a
+  PostgreSQL 17 that refused every connection without TLS and served a self-signed certificate, as
+  CloudNativePG's is to Npgsql:
+  - the init container's command, as UID 1000, waited and then logged in; without TLS it was refused;
+  - the app started ("Zeef started, library at /data"), created its 10 tables and stored its
+    data-protection key; `/healthz` 200, `/` 302 to `/Aanmelden`, the stylesheet 200;
+  - signing in, then all four pages 200 (Regels with its "Prowlarr is niet bereikbaar" message);
+  - after `docker restart` the same cookie still opened Regels: the key ring survives a new pod.
+- The app's own tests (projects `Zeef/NOTES.md`): 172 specs, the pages through HTTP on PostgreSQL 17.
+
+### After the merge
+
+Projects `Zeef/DEPLOY.md` part E3: the pod `1/1`, sign in, rate the indexers on Regels first, then a
+small first download, checked as a hardlink (same inode as qBittorrent's copy).

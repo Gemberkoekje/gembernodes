@@ -71,6 +71,14 @@ spec:
         connectionLimit: 20
         passwordSecret:
           name: grafana-postgres
+      # The Zeef app's database (zeef-database.yaml, apps/zeef/zeef.yaml).
+      - name: zeef
+        ensure: present
+        login: true
+        # The app's pool stops at 10 (Maximum Pool Size); the rest is room for the init container.
+        connectionLimit: 20
+        passwordSecret:
+          name: zeef-postgres
     # LAN clients (psql, DBeaver) keep 192.168.1.232, the Bitnami server's address: an extra
     # read-write Service of type LoadBalancer, which MetalLB gives that IP.
     services:

@@ -96,6 +96,13 @@ https://chaptarr.lan.gemberkoekje.nl {
 	reverse_proxy chaptarr.zeef.svc.cluster.local:8789
 }
 
+# Zeef (apps/zeef/zeef.yaml): software and games. It has its own sign-in, rate limited per address,
+# which it reads from the X-Forwarded-For Caddy sends.
+https://zeef.lan.gemberkoekje.nl {
+	import lan_tls
+	reverse_proxy zeef.zeef.svc.cluster.local:80
+}
+
 # Home Assistant (apps/home-assistant). Caddy passes WebSockets through and sends X-Forwarded-For,
 # which Home Assistant trusts from the pod network and the nodes (its configuration.yaml).
 https://homeassistant.lan.gemberkoekje.nl {

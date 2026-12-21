@@ -1,0 +1,103 @@
+# ClamAV: the virus scan of Zeef's software path (projects Zeef/DESIGN.md 4.4). Zeef streams every
+# executable, installer and archive of a finished software download to clamd (INSTREAM over TCP
+# 3310) before it hardlinks anything into Software/ or Games/; a hit sends the release to
+# quarantine for good. ClamAV doesn't mount the media share: it only sees what Zeef sends it.
+#
+# The image (not the _base variant) carries the signature databases, so a new pod starts from those
+# and freshclam only fetches the updates since the image was built. No volume: the databases live in
+# the container and are thrown away with it. That spares the ClamAV mirrors a full download (~300
+# MB) on every restart, which they rate-limit.
+#
+# The image's entrypoint runs as root, then starts freshclam and clamd as the clamav user. Its
+# settings come from CLAMD_CONF_<Key> and FRESHCLAM_CONF_<Key> variables, which the entrypoint
+# writes into /etc/clamav/clamd.conf and freshclam.conf.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clamav
+  namespace: zeef
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: clamav
+  template:
+    metadata:
+      labels:
+        app: clamav
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: clamav
+          image: clamav/clamav:1.5.5
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TZ
+              value: Europe/Amsterdam
+            # Signature updates four times a day. The mirrors ask for no more than once an hour.
+            - name: FRESHCLAM_CHECKS
+              value: "4"
+            # A reload loads the new databases next to the old ones, which doubles the memory
+            # (~1 GiB each). With this off, scans wait for the few seconds a reload takes instead.
+            - name: CLAMD_CONF_ConcurrentDatabaseReload
+              value: "no"
+            # The size limits, set on purpose. By default clamd skips a file over a limit and still
+            # answers OK. With AlertExceedsMax it answers "Heuristics.Limits.Exceeded.* FOUND"
+            # instead, and Zeef treats that file as unscanned: allowed only when its magic bytes say
+            # it is plain data (DESIGN.md 4.4). Zeef doesn't send a file larger than
+            # StreamMaxLength at all; it knows the same limit (config ClamAv:MaxStreamBytes).
+            - name: CLAMD_CONF_StreamMaxLength
+              value: 1000M
+            - name: CLAMD_CONF_MaxFileSize
+              value: 1000M
+            - name: CLAMD_CONF_MaxScanSize
+              value: 2000M
+            - name: CLAMD_CONF_AlertExceedsMax
+              value: "yes"
+            # An encrypted archive or document can't be scanned, so it is reported
+            # ("Heuristics.Encrypted.* FOUND"); Zeef rejects one that comes with a password file.
+            - name: CLAMD_CONF_AlertEncrypted
+              value: "yes"
+          ports:
+            - name: clamd
+              containerPort: 3310
+          # clamd opens its port only after it has loaded the databases: about a minute on these
+          # nodes, longer when freshclam has to fetch a missed update first.
+          startupProbe:
+            tcpSocket:
+              port: clamd
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            tcpSocket:
+              port: clamd
+            periodSeconds: 30
+          # PING/PONG through the image's own check script.
+          readinessProbe:
+            exec:
+              command: ["clamdcheck.sh"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1200Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+---
+# Cluster-internal only: no LoadBalancer, nothing on .234. clamd has no login, and only Zeef needs it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: clamav
+  namespace: zeef
+spec:
+  selector:
+    app: clamav
+  ports:
+    - name: clamd
+      port: 3310
+      targetPort: clamd

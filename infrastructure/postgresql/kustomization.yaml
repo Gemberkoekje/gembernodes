@@ -2,5 +2,6 @@ resources:
   - postgresql-admin-secret.yaml
   - postgresql-superuser-secret.yaml
   - grafana-postgres-secret.yaml
+  - zeef-postgres-secret.yaml
   - postgresql-data-pvc.yaml
   - postgresql-service.yaml

@@ -7,7 +7,13 @@ in AudioBookRequest, found and imported by Chaptarr (indexers from Prowlarr, dow
 qBittorrent, checked by Cleanuparr), and played from Audiobookshelf.
 Downloads land on the QNAP **Multimedia** share (`/data` in every pod; audiobooks in
 `/data/Audiobooks`). Design and runbook: Gemberkoekje/projects `Zeef/DESIGN.md` and
-`Zeef/DEPLOY.md`. The Zeef app itself (one Dutch search box in front of all this) follows in phase 1.
+`Zeef/DEPLOY.md`.
+
+Films and series are requested in Seerr (phase 1). Software and games go through the **Zeef app**
+itself (`zeef.yaml`, phase 2): its own search and download pipeline, which ends in a mandatory virus
+scan before a hardlink into `Software/` or `Games/`. Later it also checks every file Sonarr and
+Radarr import. That scan is **ClamAV** (`clamav.yaml`). It has no UI and no port on `.234`: Zeef
+streams files to the cluster Service `clamav:3310`.
 
 ## Where it is reachable
 
@@ -27,7 +33,7 @@ forwards nothing to it. Away from home, the Tailscale subnet router already rout
 | `:13378` | Audiobookshelf (audiobook library and player) |
 | `:8000` | AudioBookRequest (request audiobooks) |
 | `:8789` | Chaptarr (audiobooks, like Sonarr) |
-| `:80` | (Zeef, phase 1) |
+| `:80` | Zeef (software and games) |
 
 Maintainerr (cleanup of watched media) has no port there: it has no login of its own, so it is
 reachable only as `https://maintainerr.lan.gemberkoekje.nl`, where Caddy asks for one (the
@@ -54,7 +60,9 @@ UDP, forwarded by the router). It speaks BitTorrent and has no web UI behind it.
 - **Chaptarr's `/config` is on `local-path` as well**, with its SQLite databases (`chaptarr.db`,
   `logs.db`, `cache.db`, `staging.db`). Not in the shared PostgreSQL: that runs in FIPS mode, where
   `md5()` fails, and one of Chaptarr's PostgreSQL migrations needs it (NOTES.md, 2026-11-09).
-- **Image tags stay pinned.** Bump them deliberately. The Servarr apps migrate their databases on
+- **Image tags stay pinned.** Bump them deliberately. The Zeef app's tag is the Gemberkoekje/projects
+  commit whose build pushed it; bump it by hand after a projects merge, as for the other
+  `ghcr.io/gemberkoekje` images. The Servarr apps migrate their databases on
   start, so read the release notes before a major version (Sonarr 5 is in development).
   Dependabot proposes weekly bumps for the other images (`.github/dependabot.yml`). It leaves out
   the linuxserver images (Sonarr, Radarr, Prowlarr, Bazarr, qBittorrent): it misreads their tags,
@@ -178,6 +186,10 @@ REVOKE CONNECT, TEMPORARY ON DATABASE "sonarr-main", "sonarr-log", "radarr-main"
 ```
 
 Make each password with `openssl rand -hex 24`. The apps create their own tables on first start.
+
+**The Zeef app's role and database are not made here:** they are declared in Git (the Cluster's
+`managed.roles` in `configuration/postgresql-cluster.yaml`, and `configuration/zeef-database.yaml`).
+CloudNativePG creates them once the 1Password item `zeef-postgres` exists (step 3).
 `\password` is a psql command. In DBeaver or another GUI, write `CREATE ROLE seerr LOGIN PASSWORD
 '<hex>';` instead, and run the script with auto-commit on (`CREATE DATABASE` refuses to run inside a
 transaction).
@@ -199,14 +211,20 @@ Item **`zeef-stack`** in the Gembercluster vault, with exactly these field label
 | `BAZARR__POSTGRES__PASSWORD` | bazarr's password (Bazarr) |
 | `AUDIOBOOKREQUEST__POSTGRES__PASSWORD` | audiobookrequest's password (AudioBookRequest; hex only) |
 | `CHAPTARR__AUTH__APIKEY` | `openssl rand -hex 16` |
-| `QBITTORRENT__PASSWORD` | the qBittorrent WebUI password (for later use) |
+| `QBITTORRENT__PASSWORD` | the qBittorrent WebUI password (the Zeef app signs in with it, as `admin`) |
+| `ZEEF__AUTH__PASSWORD` | the one password that signs a device in to the Zeef app (something you can type on a phone) |
 | `JELLYFIN__APIKEY` | a Jellyfin API key (weekly backup job and Bazarr's post-processing; optional) |
 
 A missing field keeps that pod in `CreateContainerConfigError`. The API keys are set from here, so
-Prowlarr, Recyclarr, Cleanuparr and (later) Zeef use them without anyone copying keys out of a UI.
+Prowlarr, Recyclarr, Cleanuparr and the Zeef app use them without anyone copying keys out of a UI.
+
+And a second item, **`zeef-postgres`**, for the Zeef app's database login, with fields `username`
+(`zeef`) and `password` (`openssl rand -hex 24`: hex only, the Deployment puts it into a connection
+string). It is read into two namespaces: `zeef` for the app (`zeef-postgres-secret.yaml`) and
+`postgresql`, where CloudNativePG sets it on the role.
 
 ## After the first deploy
 
 Follow projects `Zeef/DEPLOY.md`, part B. It covers the router forward, qBittorrent's paths and
 limits, Sonarr/Radarr root folders and naming, the Prowlarr sync, Cleanuparr, the first Recyclarr
-run, Kodi, and the checks.
+run, Kodi, and the checks. For the Zeef app: part E.
