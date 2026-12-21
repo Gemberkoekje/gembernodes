@@ -190,7 +190,7 @@ spec:
           enableServiceLinks: false
           containers:
             - name: recyclarr
-              image: ghcr.io/recyclarr/recyclarr:9.1.0
+              image: ghcr.io/recyclarr/recyclarr:9.2.0
               imagePullPolicy: IfNotPresent
               # Since Recyclarr 9 the image runs a long-lived server (HTTP API, its own schedule)
               # and refuses CLI commands as container arguments, so a bare "sync" exits 1. The
