@@ -20,6 +20,9 @@ resources:
   - audiobookrequest.yaml
   - chaptarr.yaml
   - sqlite-backup.yaml
+  - clamav.yaml
+  - zeef-postgres-secret.yaml
+  - zeef.yaml
 
 # Content-hashed name, so a change to the file restarts AudioBookRequest (a subPath mount never
 # updates in place).

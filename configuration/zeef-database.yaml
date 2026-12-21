@@ -1,0 +1,13 @@
+# The Zeef app's database on the shared PostgreSQL server (postgresql-cluster.yaml), owned by the
+# `zeef` role declared there. CloudNativePG creates it; deleting this object leaves the database in
+# place (the default reclaim policy, retain). The app (apps/zeef/zeef.yaml) creates its tables.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: zeef
+  namespace: postgresql
+spec:
+  cluster:
+    name: postgres
+  name: zeef
+  owner: zeef

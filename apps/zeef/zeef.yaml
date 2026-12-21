@@ -1,0 +1,187 @@
+# Zeef: the software and games path (phase 2). Search through Prowlarr, sieves 2 and 3 on the
+# results and the file list, the download through qBittorrent, a mandatory ClamAV scan (clamav.yaml),
+# then a hardlink into Software/ or Games/ on the Multimedia share. One password, a year per device.
+# Source, design and runbook: Gemberkoekje/projects Zeef/ (DESIGN.md, DEPLOY.md part E).
+#
+# Its database is its own, on the shared PostgreSQL server: role and database declared in
+# configuration/ (postgresql-cluster.yaml, zeef-database.yaml), password in the 1Password item
+# zeef-postgres. Marten creates its tables on the first start and keeps the data-protection keys
+# there too, so the pod has no volume of its own: an image bump doesn't sign anyone out.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zeef
+  namespace: zeef
+spec:
+  replicas: 1
+  # One pod on purpose: the download worker runs inside it, every 5 seconds. Two would race for the
+  # same downloads (Marten refuses the second save, but each would still call qBittorrent).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: zeef
+  template:
+    metadata:
+      labels:
+        app: zeef
+    spec:
+      # The stack's PUID/PGID, so the hardlinks into Software/ and Games/ and the quarantine moves
+      # work on qBittorrent's files (1000:100, umask 002). No fsGroup: the README's rule for every pod
+      # that mounts /data.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 100
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      enableServiceLinks: false
+      # Mirrored into every namespace by Reflector (infrastructure/reflector/ghcr-login.yaml).
+      imagePullSecrets:
+        - name: ghcr-login
+      initContainers:
+        # Start only once Zeef's own login works, instead of crash-looping at the schema update: through
+        # a reboot, and on the first rollout, where the role and database (configuration) may land after
+        # this pod. pg_isready alone wouldn't do: it doesn't log in. -U is needed anyway: UID 1000 has
+        # no entry in the image's /etc/passwd (see seerr.yaml).
+        - name: wait-for-postgres
+          image: postgres:18-alpine
+          command:
+            - sh
+            - -c
+            - until psql -h postgres-rw.postgresql.svc.cluster.local -U zeef -d zeef -qtAc "select 1" >/dev/null; do echo "waiting for postgres"; sleep 2; done
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: zeef-postgres
+                  key: password
+            - name: PGSSLMODE
+              value: require
+            - name: PGCONNECT_TIMEOUT
+              value: "5"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      containers:
+        - name: zeef
+          # The commit of Gemberkoekje/projects whose build pushed this image
+          # (.github/workflows/zeef-build-and-push.yml): the merge of projects#408.
+          image: ghcr.io/gemberkoekje/zeef:ce111dbc28f837438de9318c499f1e41adf4f69d
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ASPNETCORE_HTTP_PORTS
+              value: "8080"
+            # Read first, so the connection string below can use it. Hex only (openssl rand -hex 24):
+            # a ; in it would end the connection string's Password.
+            - name: ZEEF_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: zeef-postgres
+                  key: password
+            # TLS without checking the certificate, like Grafana's: CloudNativePG signs it with its own
+            # CA. The role allows 20 connections (postgresql-cluster.yaml); the pool stays under that.
+            - name: ConnectionStrings__Postgres
+              value: "Host=postgres-rw.postgresql.svc.cluster.local;Port=5432;Database=zeef;Username=zeef;Password=$(ZEEF_POSTGRES_PASSWORD);SSL Mode=Require;Maximum Pool Size=10"
+            # The one password that signs a device in for a year. The app refuses to start without it.
+            - name: Auth__Password
+              valueFrom:
+                secretKeyRef:
+                  name: zeef-stack
+                  key: ZEEF__AUTH__PASSWORD
+            # The same share as qBittorrent, at the same path: staging (@Downloads/complete/<category>),
+            # quarantine (@Downloads/quarantine) and Software/ and Games/ must be on one filesystem, or
+            # the hardlinks fail.
+            - name: Library__Root
+              value: /data
+            - name: Prowlarr__BaseUrl
+              value: http://prowlarr.zeef.svc.cluster.local:9696/
+            - name: Prowlarr__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: zeef-stack
+                  key: PROWLARR__AUTH__APIKEY
+            # The WebUI login (projects Zeef/DEPLOY.md B3): the default user name, its own password.
+            - name: QBittorrent__BaseUrl
+              value: http://qbittorrent.zeef.svc.cluster.local:8080/
+            - name: QBittorrent__Username
+              value: admin
+            - name: QBittorrent__Password
+              valueFrom:
+                secretKeyRef:
+                  name: zeef-stack
+                  key: QBITTORRENT__PASSWORD
+            # Without a host nothing is ever promoted (the scan is the gate). The stream limit stays
+            # the app's default, 1000 MiB, which must equal clamd's StreamMaxLength (clamav.yaml).
+            - name: ClamAv__Host
+              value: clamav.zeef.svc.cluster.local
+            - name: ClamAv__Port
+              value: "3310"
+          # /healthz is anonymous and touches nothing, so a PostgreSQL or qBittorrent outage never
+          # restarts the pod. A start first brings the Marten schema up to date, hence the startup window.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 25m
+              memory: 160Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: multimedia
+---
+# LAN and tailnet only, on the shared 192.168.1.234 (the router forwards nothing to it), on port 80.
+# Friendly name zeef.lan.gemberkoekje.nl (infrastructure/lan-proxy).
+apiVersion: v1
+kind: Service
+metadata:
+  name: zeef
+  namespace: zeef
+  annotations:
+    metallb.io/loadBalancerIPs: 192.168.1.234
+    metallb.io/allow-shared-ip: zeef-lan
+spec:
+  type: LoadBalancer
+  allocateLoadBalancerNodePorts: false
+  selector:
+    app: zeef
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
