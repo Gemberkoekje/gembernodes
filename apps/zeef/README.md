@@ -186,13 +186,15 @@ REVOKE CONNECT, TEMPORARY ON DATABASE "sonarr-main", "sonarr-log", "radarr-main"
 ```
 
 Make each password with `openssl rand -hex 24`. The apps create their own tables on first start.
-
-**The Zeef app's role and database are not made here:** they are declared in Git (the Cluster's
-`managed.roles` in `configuration/postgresql-cluster.yaml`, and `configuration/zeef-database.yaml`).
-CloudNativePG creates them once the 1Password item `zeef-postgres` exists (step 3).
 `\password` is a psql command. In DBeaver or another GUI, write `CREATE ROLE seerr LOGIN PASSWORD
 '<hex>';` instead, and run the script with auto-commit on (`CREATE DATABASE` refuses to run inside a
 transaction).
+
+**The Zeef app's role and database are not made here:** they are declared in Git (the Cluster's
+`managed.roles` in `configuration/postgresql-cluster.yaml`, and `configuration/zeef-database.yaml`).
+CloudNativePG creates them once the 1Password item `zeef-postgres` exists (step 3). Make that item
+before the merge: a role whose Secret comes later stays unreconciled until the Cluster changes
+(NOTES.md, 2026-12-21, has the fix).
 
 ### 3. The 1Password item
 
