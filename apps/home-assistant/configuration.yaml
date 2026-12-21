@@ -203,6 +203,62 @@ automation git:
               data:
                 tag: grafana_watchdog
 
+# The Calex camera's pan/tilt buttons (tuya-local/calex_ptz_camera.yaml) keep it turning until Pan
+# stop, so this script turns it for a moment and then stops it. Scripts made in the UI go to
+# scripts.yaml (the include below); this one is Git's, and the UI shows it read-only.
+script git:
+  camera_pan_step:
+    alias: Camera pan step
+    description: >-
+      Turns the Calex camera a little in one direction: presses its direction button, waits, then
+      presses Pan stop. Kept in Git: apps/home-assistant/configuration.yaml in gembernodes.
+    icon: mdi:pan
+    # A new step while one is still turning cancels the old one, Stop included: the new direction
+    # takes over at once, and the new step sends its own Stop.
+    mode: restart
+    fields:
+      direction:
+        name: Direction
+        required: true
+        selector:
+          select:
+            options:
+              - label: Up
+                value: up
+              - label: Up-right
+                value: up_right
+              - label: Right
+                value: right
+              - label: Down-right
+                value: down_right
+              - label: Down
+                value: down
+              - label: Down-left
+                value: down_left
+              - label: Left
+                value: left
+              - label: Up-left
+                value: up_left
+      seconds:
+        name: Seconds
+        description: How long it turns. Half a second when left out.
+        default: 0.5
+        selector:
+          number:
+            min: 0.1
+            max: 5
+            step: 0.1
+            unit_of_measurement: s
+    sequence:
+      - action: button.press
+        target:
+          entity_id: "button.woonkamer_calex_ptz_camera_pan_{{ direction }}"
+      - delay:
+          milliseconds: "{{ (seconds | default(0.5) | float(0.5) * 1000) | int }}"
+      - action: button.press
+        target:
+          entity_id: button.woonkamer_calex_ptz_camera_pan_stop
+
 automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
