@@ -213,7 +213,8 @@ Item **`zeef-stack`** in the Gembercluster vault, with exactly these field label
 | `BAZARR__POSTGRES__PASSWORD` | bazarr's password (Bazarr) |
 | `AUDIOBOOKREQUEST__POSTGRES__PASSWORD` | audiobookrequest's password (AudioBookRequest; hex only) |
 | `CHAPTARR__AUTH__APIKEY` | `openssl rand -hex 16` |
-| `QBITTORRENT__PASSWORD` | the qBittorrent WebUI password (the Zeef app signs in with it, as `admin`) |
+| `QBITTORRENT__PASSWORD` | the qBittorrent WebUI password (for signing in by hand; the apps use the API key) |
+| `QBITTORRENT__APIKEY` | qBittorrent's API key (Options → Web UI), the one in Sonarr, Radarr, Chaptarr and Cleanuparr; the Zeef app reads it from here |
 | `ZEEF__AUTH__PASSWORD` | the one password that signs a device in to the Zeef app (something you can type on a phone) |
 | `JELLYFIN__APIKEY` | a Jellyfin API key (weekly backup job and Bazarr's post-processing; optional) |
 
