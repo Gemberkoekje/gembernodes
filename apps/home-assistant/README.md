@@ -26,7 +26,7 @@ Daalderop boiler. The phases, decisions and open steps are in
 | MQTT devices (the SenseGuard presence sensor) | The MQTT integration, set up in the UI, against Mosquitto: [apps/mosquitto](../mosquitto/README.md), "Home Assistant" |
 | The airco and its Woonkamer thermostat | Set up in the UI: Gree Climate, Versatile Thermostat (Marketplace), the `Buitentemperatuur` template helper and the `Airco overdag` schedule. [Below](#the-airco-and-the-woonkamer-thermostat) |
 | The Shelly plugs (power and energy) | Set up in the UI (Shelly integration); the cluster plug's one-minute power average is in [configuration.yaml](configuration.yaml). [Below](#the-shelly-plugs) |
-| The Calex PTZ camera | Its video and settings through Home Assistant's own Tuya integration (cloud, set up in the UI with the Calex app's QR code); its pan/tilt through Tuya Local and [our definition](#our-own-tuya-local-device-definitions). The camera has no local video. The Tuya integration also brings cloud copies of the lamps and the dishwasher: keep those disabled, since Tuya Local runs them |
+| The Calex PTZ camera | Its video and settings through Home Assistant's own Tuya integration (cloud, set up in the UI with the Calex app's QR code); its pan/tilt through Tuya Local and [our definition](#our-own-tuya-local-device-definitions). The camera has no local video. The Tuya integration also brings cloud copies of the lamps and the dishwasher: keep those disabled, since Tuya Local runs them. [Below](#the-calex-camera) |
 
 ## Before the first deploy
 
@@ -226,7 +226,7 @@ For a device it doesn't know, we keep our own in [tuya-local/](tuya-local/):
 | File | Device |
 |---|---|
 | [joula_diamond_dishwasher.yaml](tuya-local/joula_diamond_dishwasher.yaml) | Joula "Diamond" mini dishwasher, 192.168.1.60 (mapped 2026-11-15; NOTES.md) |
-| [calex_ptz_camera.yaml](tuya-local/calex_ptz_camera.yaml) | Calex PTZ camera, 192.168.1.155: only its pan/tilt buttons (2026-12-21; the file says why) |
+| [calex_ptz_camera.yaml](tuya-local/calex_ptz_camera.yaml) | Calex PTZ camera, 192.168.1.72: only its pan/tilt buttons (2026-12-21; the file says why) |
 
 A Tuya Local update from the Marketplace replaces that folder wholesale, so the `prepare-config`
 init container copies these files back in on every start. Updates need a restart anyway, so the
@@ -349,6 +349,26 @@ integration: local over the LAN, not over Matter. Each has a fixed address, set 
   dashboard are untouched, and Prometheus still gets the live power. Should another plug turn out
   as chatty (the airco's while it runs), give it the same pair: an `exclude` entry and a filter
   sensor.
+
+## The Calex camera
+
+The Calex PTZ camera is at 192.168.1.72 (a DHCP reservation). The only port it opens is 6668,
+Tuya's control port: there is no RTSP or ONVIF, so its video comes only through Tuya's cloud.
+
+- **Two integrations.** Home Assistant's own Tuya integration (cloud) gives the video
+  (`camera.calex_ptz_camera`), the motion and recording switches and the picture settings. It has
+  no pan/tilt: Tuya Local gives the 8 direction buttons and Pan stop, from
+  [our definition](tuya-local/calex_ptz_camera.yaml).
+- **A direction button keeps turning** until Pan stop, or until the camera reaches the end of its
+  travel. `script.camera_pan_step` (in [configuration.yaml](configuration.yaml)) turns it for a
+  moment and then stops it: `direction` is `up`, `up_right`, `right`, `down_right`, `down`,
+  `down_left`, `left` or `up_left`; `seconds` is 0.5 when left out. For a dashboard button, make
+  the tap action run the script with, for example, `direction: left`.
+- **The switches stay on the cloud.** The camera ignores Tuya Local's status query. It answers
+  only when asked for data points by number, and asking for many at once rebooted it 3 times
+  (2026-12-21). Local switches would need that request on every poll (Tuya Local's `force`), and
+  its numbers don't all match the usual ones (104 read off while the cloud's time watermark was
+  on). Don't probe it with tinytuya.
 
 ## Restoring onto a fresh volume
 
