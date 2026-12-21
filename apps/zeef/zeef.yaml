@@ -73,8 +73,8 @@ spec:
       containers:
         - name: zeef
           # The commit of Gemberkoekje/projects whose build pushed this image
-          # (.github/workflows/zeef-build-and-push.yml). Fill in after the projects PR merges.
-          image: ghcr.io/gemberkoekje/zeef:SET-TO-THE-PROJECTS-MAIN-COMMIT
+          # (.github/workflows/zeef-build-and-push.yml): the merge of projects#408.
+          image: ghcr.io/gemberkoekje/zeef:ce111dbc28f837438de9318c499f1e41adf4f69d
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

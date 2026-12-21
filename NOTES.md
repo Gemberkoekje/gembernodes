@@ -5003,9 +5003,9 @@ before and after the merge) and the phase 2 entry in projects `Zeef/NOTES.md` (b
   password), plus `PROWLARR__AUTH__APIKEY` and `QBITTORRENT__PASSWORD`, which were already there.
 - **MAP.md:** the Zeef row (its LAN name, the `zeef-postgres` item, the image's source), "Inside Zeef"
   and the PostgreSQL row (the second role and database declared in Git).
-- **Not ready to merge:** the image line says `SET-TO-THE-PROJECTS-MAIN-COMMIT`. The image exists only
-  once the projects branch is merged and its CI has pushed `ghcr.io/gemberkoekje/zeef:<commit>`; put
-  that commit there. Until then `check_images.py` fails this PR, as it should.
+- **The image** is `ghcr.io/gemberkoekje/zeef:ce111dbc…`, the merge of projects#408 (the app's phase 2),
+  pushed by that repository's `zeef-build-and-push.yml`. Later versions: bump the tag by hand to the
+  projects commit, as for the other `ghcr.io/gemberkoekje` images.
 
 ### Decisions
 
