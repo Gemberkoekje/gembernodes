@@ -5039,6 +5039,25 @@ before and after the merge) and the phase 2 entry in projects `Zeef/NOTES.md` (b
   under way. Fix the field first, then wait out the hour.
 - **Without `ClamAv__Host` nothing is ever promoted** (the scan is the gate); finished downloads wait
   in "Virusscan". The manifest sets it; the app logs a warning at start when it's missing.
+- **A role's password Secret that arrives after the merge leaves the role stuck.** CloudNativePG's
+  instance manager reconciles `managed.roles` when the Cluster object changes, not when a Secret
+  appears later. Here the 1Password items were made after the merge: Flux changed the Cluster at
+  11:14, `zeef-postgres` reached `postgresql` at 11:15, and the Cluster's status kept saying
+  `cannotReconcile: failed to get password secret zeef-postgres: secrets "zeef-postgres" not found`.
+  The `Database` retried every 30 seconds with `role "zeef" does not exist`; the Zeef pod waited in
+  its init container. The next reconcile on its own would be the periodic resync, hours later.
+  Make the item before the merge. If it came late, change the Cluster object without changing its
+  spec, with a throwaway annotation, then remove it (Flux leaves fields it doesn't own alone):
+  ```bash
+  kubectl -n postgresql annotate cluster postgres gembernodes/role-nudge="$(date -u +%Y%m%dT%H%M%SZ)" --overwrite
+  kubectl -n postgresql get cluster postgres -o jsonpath='{.status.managedRolesStatus.byStatus}'   # the role under "reconciled"
+  kubectl -n postgresql annotate cluster postgres gembernodes/role-nudge-
+  ```
+  Within 20 seconds the role was reconciled, and the `Database` was applied at its next retry.
+- **A new field in an existing 1Password item takes up to 10 minutes** (the operator's
+  `POLLING_INTERVAL=600`); a new item is read at once. Until then the container is in
+  `CreateContainerConfigError` (`couldn't find key ZEEF__AUTH__PASSWORD`). Kubelet retries and
+  reads the Secret again each time, so it starts by itself once the field is there; no restart.
 
 ### Checked before the merge
 
@@ -5059,3 +5078,11 @@ before and after the merge) and the phase 2 entry in projects `Zeef/NOTES.md` (b
 
 Projects `Zeef/DEPLOY.md` part E3: the pod `1/1`, sign in, rate the indexers on Regels first, then a
 small first download, checked as a hardlink (same inode as qBittorrent's copy).
+
+Deployed 2026-12-21 (#370), with the two gotchas above: the role needed the annotation, the sign-in
+field came with the operator's next sync. Then:
+
+- `clamav` and `zeef` both `1/1`, no restarts; the Service `zeef` got `192.168.1.234`.
+- The Zeef log: "Zeef started, library at /data", and no warning about `ClamAv:Host`.
+- `http://192.168.1.234/healthz` 200; `https://zeef.lan.gemberkoekje.nl/` 302 to `/Aanmelden`.
+- Not yet: signing in, the indexer ratings and a first download (E3).
