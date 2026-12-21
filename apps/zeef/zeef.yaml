@@ -73,8 +73,8 @@ spec:
       containers:
         - name: zeef
           # The commit of Gemberkoekje/projects whose build pushed this image
-          # (.github/workflows/zeef-build-and-push.yml): the merge of projects#408.
-          image: ghcr.io/gemberkoekje/zeef:ce111dbc28f837438de9318c499f1e41adf4f69d
+          # (.github/workflows/zeef-build-and-push.yml): the merge of projects#409.
+          image: ghcr.io/gemberkoekje/zeef:e2a38726ebc779e11cecd5ba4cbe16ebbcfa664c
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -117,16 +117,15 @@ spec:
                 secretKeyRef:
                   name: zeef-stack
                   key: PROWLARR__AUTH__APIKEY
-            # The WebUI login (projects Zeef/DEPLOY.md B3): the default user name, its own password.
+            # qBittorrent's API key (projects Zeef/DEPLOY.md B3), the one Sonarr, Radarr, Chaptarr and
+            # Cleanuparr use. Sent with every request: no login, so a wrong key gets a 403, never a ban.
             - name: QBittorrent__BaseUrl
               value: http://qbittorrent.zeef.svc.cluster.local:8080/
-            - name: QBittorrent__Username
-              value: admin
-            - name: QBittorrent__Password
+            - name: QBittorrent__ApiKey
               valueFrom:
                 secretKeyRef:
                   name: zeef-stack
-                  key: QBITTORRENT__PASSWORD
+                  key: QBITTORRENT__APIKEY
             # Without a host nothing is ever promoted (the scan is the gate). The stream limit stays
             # the app's default, 1000 MiB, which must equal clamd's StreamMaxLength (clamav.yaml).
             - name: ClamAv__Host

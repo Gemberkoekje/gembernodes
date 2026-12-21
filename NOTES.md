@@ -5086,3 +5086,48 @@ field came with the operator's next sync. Then:
 - The Zeef log: "Zeef started, library at /data", and no warning about `ClamAv:Host`.
 - `http://192.168.1.234/healthz` 200; `https://zeef.lan.gemberkoekje.nl/` 302 to `/Aanmelden`.
 - Not yet: signing in, the indexer ratings and a first download (E3).
+
+## 2026-12-21 — zeef: the Zeef app talks to qBittorrent with its API key
+
+To understand this, read the `QBittorrent__ApiKey` lines in `apps/zeef/zeef.yaml`, then the entry
+"After the downgrade: API keys" (2026-11-11, evening) and projects#409.
+
+- **What happened:** after the deploy (entry above), the first three downloads stayed at "Chosen".
+  The Zeef app logged in to qBittorrent as `admin` with `QBITTORRENT__PASSWORD`, which no longer
+  matched the WebUI's password (checked against the hash in `qBittorrent.conf`, without showing it).
+  qBittorrent's log had five `invalid credentials` within 15 seconds (one login per waiting
+  download, every 5 seconds), then `IP has been banned` for an hour. Sonarr, Radarr, Chaptarr and
+  Cleanuparr were never affected: they use the API key, from other addresses.
+- **Why a password:** the app was built from projects `Zeef/DESIGN.md`, which predates the switch to
+  API keys on 2026-11-11 and said "qBittorrent needs a cookie login".
+- **What changed:** the app sends `Authorization: Bearer` with every request (projects#409), as the
+  Servarr apps do, and the manifest gives it `QBittorrent__ApiKey` from `zeef-stack`'s
+  `QBITTORRENT__APIKEY` instead of a user and password. A wrong key gets a plain 403 ("qBittorrent
+  weigert de API-sleutel van Zeef." on Bezig), never a ban.
+- **README:** the `zeef-stack` table gets `QBITTORRENT__APIKEY`, which was in the item but not in the
+  table; `QBITTORRENT__PASSWORD` is now read by no pod.
+
+### Gotchas
+
+- **`zeef-stack`'s `QBITTORRENT__APIKEY` held the old key.** `qBittorrent.conf` has two:
+  `[Preferences]` `WebUI\APIKey`, which 5.2.4 reads, and `[WebUI]` `APIKey`, 5.3.0's, which it
+  doesn't (the 2026-11-11 entry). The item had the `[WebUI]` one: a request to
+  `/api/v2/app/version` with it got 403, with the `[Preferences]` one 200 (`v5.2.4`). It was set to
+  the live key before this merge. A new key in qBittorrent goes into all five: Sonarr, Radarr,
+  Chaptarr, Cleanuparr and this field.
+- **The image and the variable ship together.** The previous image requires `QBittorrent:Username`
+  and `QBittorrent:Password` and won't start with only the key; the new one requires the key.
+
+### Checked before the merge
+
+- `scripts/validate.py`: every Flux Kustomization builds and passes the schemas.
+- The app's specs (projects#409): 174, two new ones on the key, no `auth/login`, and a 403 answered
+  once, without a retry.
+- On the cluster, the request the app now sends, from the Sonarr pod: the live key 200, the old
+  key and a wrong key 403.
+
+### After the merge
+
+`kubectl -n zeef logs deploy/zeef` should show no `qBittorrent refused` lines, and Bezig should move
+the three waiting downloads past "Chosen" within a tick or two. qBittorrent has the categories
+`software` and `games` afterwards.
