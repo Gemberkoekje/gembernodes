@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontpage
-          image: ghcr.io/gemberkoekje/frontpage:94b9dd0b25fabb89453e606a8e8747aabbeecfaa
+          image: ghcr.io/gemberkoekje/frontpage:5593e477acbb83655a6f9b95e8e52e189b696f6c
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
