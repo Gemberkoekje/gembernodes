@@ -9,7 +9,6 @@ resources:
   - ebi-cs-api
   - ebi-cs-frontend
   - cov-website
-  - curatool
   - healthcheck
   - fileserver
   - dockhand
