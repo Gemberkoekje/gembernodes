@@ -34,7 +34,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: fetch-beacon
-          image: node:24-alpine
+          image: node:26-alpine
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -73,7 +73,7 @@ spec:
               memory: 512Mi
       containers:
         - name: beacon
-          image: node:24-alpine
+          image: node:26-alpine
           imagePullPolicy: IfNotPresent
           workingDir: /app
           command: ["node", "index.js"]
