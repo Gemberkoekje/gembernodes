@@ -108,7 +108,7 @@ spec:
                   memory: 64Mi
           containers:
             - name: backup
-              image: python:3.15.2-alpine3.24
+              image: python:3.15.3-alpine3.24
               command: ["python", "/scripts/backup.py"]
               securityContext:
                 allowPrivilegeEscalation: false
