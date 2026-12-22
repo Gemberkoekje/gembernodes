@@ -31,7 +31,7 @@ spec:
       # The app gives itself 60 seconds to shut down (HostOptions.ShutdownTimeout).
       terminationGracePeriodSeconds: 60
       # A startup that can't reach PostgreSQL stops the host, so after a node reboot the pod would
-      # crash-loop until the database is back. Wait for it, like armabotcs and curatool.
+      # crash-loop until the database is back. Wait for it, like armabotcs.
       initContainers:
         - name: wait-for-postgres
           image: postgres:18-alpine

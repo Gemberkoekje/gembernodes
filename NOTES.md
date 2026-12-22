@@ -5131,3 +5131,18 @@ To understand this, read the `QBittorrent__ApiKey` lines in `apps/zeef/zeef.yaml
 `kubectl -n zeef logs deploy/zeef` should show no `qBittorrent refused` lines, and Bezig should move
 the three waiting downloads past "Chosen" within a tick or two. qBittorrent has the categories
 `software` and `games` afterwards.
+
+## 2026-12-22 — TheCuratool removed
+
+To understand this, read `infrastructure/traefik/gateway.yaml` and the list of apps in `MAP.md`.
+
+- **What:** TheCuratool is no longer needed, so its app, route, namespace and public listener are gone. Its code left
+  the `projects` repository in the same round, together with the sts2 viewer (which left this cluster earlier).
+- **Not removed by this change:**
+  - The `curatool` database (8 MB: 45 draft sessions and 7 scripts, all from May and June 2026). The nightly backup
+    has it as long as it exists.
+  - The 1Password item `curatool-secrets`.
+  - The Secret `traefik/curatool-tls`: cert-manager deletes the Certificate with the listener, but keeps the Secret.
+- `configuration/postgresql-cluster.yaml` still names `curatool` in the `import` list. That list is a record of what
+  the first start imported on 2026-11-12, and is only read when the Cluster is created.
+- `curatool.gemberkoekje.nl` still resolves, because the domain has a wildcard DNS record.

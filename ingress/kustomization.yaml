@@ -6,7 +6,6 @@ resources:
   - bygalacticaccord-route.yaml
   - charactercreator-route.yaml
   - cov-website-route.yaml
-  - curatool-route.yaml
   - datumprikker-route.yaml
   - dungeontable-route.yaml
   - ebi-cs-api-route.yaml

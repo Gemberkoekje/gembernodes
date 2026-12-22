@@ -63,7 +63,6 @@ spec:
                   - adventureengine
                   - cluster-healthcheck
                   - cov-website
-                  - curatool
                   - dungeontable
                   - ebi-cs-api
                   - file-server
@@ -144,20 +143,6 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: cov-website
-    - name: https-curatool
-      protocol: HTTPS
-      port: 8443
-      hostname: curatool.gemberkoekje.nl
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: curatool-tls
-      allowedRoutes:
-        namespaces:
-          from: Selector
-          selector:
-            matchLabels:
-              kubernetes.io/metadata.name: curatool
     - name: https-datumprikker
       protocol: HTTPS
       port: 8443
