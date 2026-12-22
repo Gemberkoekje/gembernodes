@@ -5139,8 +5139,8 @@ To understand this, read `infrastructure/traefik/gateway.yaml` and the list of a
 - **What:** TheCuratool is no longer needed, so its app, route, namespace and public listener are gone. Its code left
   the `projects` repository in the same round, together with the sts2 viewer (which left this cluster earlier).
 - **Not removed by this change:**
-  - The `curatool` database (8 MB: 45 draft sessions and 7 scripts, all from May and June 2026). The nightly backup
-    has it as long as it exists.
+  - The `curatool` database (8 MB: 45 draft sessions and 7 scripts, all from May and June 2026). Dropped by hand later
+    the same day, once the app was gone. The nightly dumps keep the newest 7, so the last copy goes about a week later.
   - The 1Password item `curatool-secrets`.
   - The Secret `traefik/curatool-tls`: cert-manager deletes the Certificate with the listener, but keeps the Secret.
 - `configuration/postgresql-cluster.yaml` still names `curatool` in the `import` list. That list is a record of what
