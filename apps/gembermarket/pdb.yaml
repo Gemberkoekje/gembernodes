@@ -1,0 +1,11 @@
+# kured drains one node at a time; this keeps one pod of the site serving while it does.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gembermarket
+  namespace: gembermarket
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: gembermarket

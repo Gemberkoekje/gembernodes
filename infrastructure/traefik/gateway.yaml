@@ -389,3 +389,18 @@ spec:
           selector:
             matchLabels:
               kubernetes.io/metadata.name: vortexplotboek
+    # GemberMarket Logistics' website (namespace gembermarket).
+    - name: https-gembermarket
+      protocol: HTTPS
+      port: 8443
+      hostname: market.gemberkoekje.nl
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: gembermarket-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: gembermarket
