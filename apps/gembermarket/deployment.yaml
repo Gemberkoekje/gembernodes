@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: caddy
-          image: ghcr.io/gemberkoekje/gembermarket-site:0.1.0-beta
+          image: ghcr.io/gemberkoekje/gembermarket-site:0.1.24-beta
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

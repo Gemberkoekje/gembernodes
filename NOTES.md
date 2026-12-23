@@ -5162,6 +5162,8 @@ itself is `site/` in the private repo Gemberkoekje/GemberMarket.
 - **Strictest settings,** as for the front page: namespace `restricted`, non-root, read-only root filesystem, no
   capabilities, no service account token. Two replicas and a PodDisruptionBudget.
 - **Gotcha:** Caddy wants to write a few notes of its own to `/data`; without the `emptyDir` it logs errors at every start.
+- **Gotcha:** the very first push of the image made the package on ghcr.io and was itself refused (`denied`). The next push,
+  with the same rights, worked.
 - **Tested before merging:** the image, on the PC with the same user, rights, read-only filesystem and memory limit: 14 MB
-  in use, the download is the released zip byte for byte. DNS already resolves (wildcard record). The certificate comes
+  in use, the download is the zip that went in, byte for byte. DNS already resolves (wildcard record). The certificate comes
   once the listener is there.
