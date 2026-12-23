@@ -1,0 +1,74 @@
+# market.gemberkoekje.nl: the page that promotes GemberMarket Logistics, with one beta of it to download. Page and zip
+# are in the image, which the private repo Gemberkoekje/GemberMarket builds after every beta it releases; the image's tag
+# is that beta's version. Raising it here is what makes a beta public (README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gembermarket
+  namespace: gembermarket
+spec:
+  # Two replicas on different nodes, so a kured reboot doesn't take the site down. Nothing is stored.
+  replicas: 2
+  selector:
+    matchLabels:
+      app: gembermarket
+  template:
+    metadata:
+      labels:
+        app: gembermarket
+    spec:
+      # Mirrored into every namespace by Reflector (infrastructure/reflector/ghcr-login.yaml).
+      imagePullSecrets:
+        - name: ghcr-login
+      automountServiceAccountToken: false
+      # A download that is running gets time to finish when its pod has to go.
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: gembermarket
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: caddy
+          image: ghcr.io/gemberkoekje/gembermarket-site:0.1.0-beta
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              cpu: 500m
+              memory: 96Mi
+          # The root filesystem is read-only; Caddy wants a place for its own notes.
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 16Mi

@@ -38,3 +38,4 @@ resources:
 - mosquitto-namespace.yaml
 - mock-namespace.yaml
 - gemberfit-namespace.yaml
+- gembermarket-namespace.yaml

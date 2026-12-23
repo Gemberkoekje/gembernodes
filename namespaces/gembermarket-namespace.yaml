@@ -1,0 +1,8 @@
+# The public website of GemberMarket Logistics. "restricted", like the front page: static files served by a non-root
+# Caddy with a read-only root filesystem and no capabilities.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gembermarket
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

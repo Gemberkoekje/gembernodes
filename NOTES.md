@@ -5146,3 +5146,22 @@ To understand this, read `infrastructure/traefik/gateway.yaml` and the list of a
 - `configuration/postgresql-cluster.yaml` still names `curatool` in the `import` list. That list is a record of what
   the first start imported on 2026-11-12, and is only read when the Cluster is created.
 - `curatool.gemberkoekje.nl` still resolves, because the domain has a wildcard DNS record.
+
+## 2026-12-23 — gembermarket: the game's public website, with the beta to download
+
+To understand this, start by reading `apps/gembermarket/README.md` and `apps/gembermarket/deployment.yaml`; the page
+itself is `site/` in the private repo Gemberkoekje/GemberMarket.
+
+- **What:** `market.gemberkoekje.nl`, a page that promotes GemberMarket Logistics and offers its Windows beta (56 MB).
+  Its own namespace, listener (`https-gembermarket`) and route, after the kluskat model.
+- **The zip comes along in the image.** The repo is private, so visitors can't download from its releases, and a proxy to
+  them would need a GitHub token in the cluster. A volume would need a way to copy each beta onto it. In the image, page
+  and zip can't get out of step, a rollback is a tag, and Flux does the rest.
+- **The tag is the beta's version, raised by hand.** GemberMarket makes a beta on every push to main; not each of those is
+  for strangers.
+- **Strictest settings,** as for the front page: namespace `restricted`, non-root, read-only root filesystem, no
+  capabilities, no service account token. Two replicas and a PodDisruptionBudget.
+- **Gotcha:** Caddy wants to write a few notes of its own to `/data`; without the `emptyDir` it logs errors at every start.
+- **Tested before merging:** the image, on the PC with the same user, rights, read-only filesystem and memory limit: 14 MB
+  in use, the download is the released zip byte for byte. DNS already resolves (wildcard record). The certificate comes
+  once the listener is there.
