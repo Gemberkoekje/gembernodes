@@ -153,6 +153,21 @@ https://grafana.lan.gemberkoekje.nl {
 	reverse_proxy grafana.monitoring.svc.cluster.local:80
 }
 
+# Crafty, the dashboard of the Skyseed Minecraft server. Not in the cluster: it runs on the Windows PC
+# that hosts the game, which has a DHCP reservation. It has its own sign-in, and the PC's firewall
+# lets only the nodes reach port 8443, so this is its only way in. Crafty speaks https with a
+# certificate it signed itself, hence skip_verify. It needs the original Host: its live console
+# (WebSocket) refuses a browser whose address doesn't match. It trusts X-Forwarded-For from the nodes.
+https://skyseed.lan.gemberkoekje.nl {
+	import lan_tls
+	reverse_proxy https://192.168.1.90:8443 {
+		header_up Host {host}
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+}
+
 # Any other name over https: the certificate covers *.lan, so answer with a pointer.
 https://*.lan.gemberkoekje.nl {
 	import lan_tls
