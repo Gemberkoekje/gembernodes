@@ -5167,3 +5167,28 @@ itself is `site/` in the private repo Gemberkoekje/GemberMarket.
 - **Tested before merging:** the image, on the PC with the same user, rights, read-only filesystem and memory limit: 14 MB
   in use, the download is the zip that went in, byte for byte. DNS already resolves (wildcard record). The certificate comes
   once the listener is there.
+
+## 2027-01-01 — lan-proxy: the dashboard of the Skyseed Minecraft server
+
+To understand this, start by reading the `skyseed` block in `infrastructure/lan-proxy/Caddyfile`.
+
+- **What:** `https://skyseed.lan.gemberkoekje.nl` is Crafty, a web panel for the Skyseed Minecraft server: health,
+  console (`whitelist add <name>`, `op <name>`), players, files and backups. LAN and Tailscale only. It is on the start page too.
+- **Not in the cluster.** The game and Crafty run on a Windows PC at 192.168.1.90 (a DHCP reservation on the Zyxel), in
+  `C:\Crafty`. Players connect to `skyseed.gemberkoekje.nl:25565`: the wildcard record already pointed at the public
+  address, and the Zyxel forwards 25565 to the PC. So the game doesn't pass through Traefik or Caddy.
+- **The first name here with a backend outside the cluster.** Caddy's requests reach the PC from the address of the node
+  Caddy runs on, so the PC's firewall allows 8443 from 192.168.1.201 to .203 only, and Crafty trusts `X-Forwarded-For` from
+  those three. A new node has to be added in both places.
+- **Gotcha:** Crafty speaks https with a certificate it signed itself, so Caddy doesn't check it. The traffic stays on the LAN.
+- **Gotcha:** the block sets `Host` itself. Caddy may send the backend's own address as `Host` to an https backend, and
+  then Crafty's live console (a WebSocket) refuses the browser, whose address is a different one.
+- **When the PC is off,** the name answers 502. Nothing in the cluster depends on it.
+- **The MikroTik doesn't know about this yet:** `router/` has no reservation for .90 and no forward for 25565.
+- **Tested before merging:** from outside, 25565 answers and 8443 doesn't. Crafty works on the PC itself. The way through Caddy
+  can only be tested after the merge.
+
+### After the merge
+
+`https://skyseed.lan.gemberkoekje.nl` shows Crafty's sign-in without a certificate warning, and the console of the server
+shows new lines without a reload.
